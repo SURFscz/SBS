@@ -966,7 +966,7 @@ endpoints = [
     {
         "name": "service_api.service_by_id",
         "method": "GET",
-        "path": "/api/services/<service_id>"
+        "path": "/api/services/<int:service_id>"
     },
     {
         "name": "service_api.service_by_uuid4",
