@@ -100,6 +100,7 @@ service_empty_entity_id = "urn:x-test:empty"
 service_wireless_entity_id = "https://wireless"
 
 service_storage_name = "Storage"
+service_storage_abbreviation = "storage"
 service_monitor_name = "LDAP/SCIM Monitor Service"
 service_wireless_name = "Wireless"
 service_cloud_name = "Cloud"
@@ -417,7 +418,8 @@ def seed(db, app_config, skip_seed=False):
                     oidc_client_secret=None, providing_organisation="SURFconext", grants=None, is_public_client=False,
                     saml_enabled=True, oidc_enabled=False, crm_organisation=uuc)
     storage = Service(entity_id=service_storage_entity_id, name=service_storage_name, allowed_organisations=[uuc, ufra],
-                      description="SURF Storage Service", logo=read_image("storage.png"), abbreviation="storage",
+                      description="SURF Storage Service", logo=read_image("storage.png"),
+                      abbreviation=service_storage_abbreviation,
                       override_access_allowed_all_connections=False, automatic_connection_allowed=True,
                       allow_restricted_orgs=True, support_email_unauthorized_users=True,
                       uri="https://storage.net", support_email="support@storage.net",

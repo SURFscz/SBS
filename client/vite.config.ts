@@ -49,6 +49,10 @@ export default defineConfig({
           target: `http://${process.env.SBS_SERVER ?? 'localhost:8080'}`,
           changeOrigin: true,
         },
+        '/pam-weblogin': {
+          target: `http://${process.env.SBS_SERVER ?? 'localhost:8080'}`,
+          changeOrigin: true,
+        }
       }
     },
     preview: {

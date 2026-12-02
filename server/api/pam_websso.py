@@ -109,6 +109,8 @@ def find_by_session_id(service_shortname, session_id):
             pam_sso_session.user = db.session.get(User, current_user_id())
             db.session.add(pam_sso_session)
         res["validation"] = _validate_pam_sso_session(pam_sso_session, None, False, True)
+        if res["validation"]["result"] != "SUCCESS":
+            pam_sso_session.pin = None
         res["pin"] = pam_sso_session.pin
         # Ensure the link can't be used anymore, but we can't delete it as we need to verify the entered pin
         pam_sso_session.pin_shown = True
