@@ -143,6 +143,12 @@ class AbstractTest(TestCase):
                 self.assertEqual(response.headers.get(key), value)
             return response if response_status_code == 302 else response.json if hasattr(response, "json") else None
 
+    def get_without_assert(self, url, query_data={}, with_basic_auth=True, headers={}):
+        with requests.Session():
+            response = self.client.get(url, headers={**BASIC_AUTH_HEADER, **headers} if with_basic_auth else headers,
+                                       query_string=query_data)
+            return response.json if hasattr(response, "json") else None
+
     def post(self, url, body={}, headers={}, response_status_code=201, with_basic_auth=True):
         return self._do_call(body, self.client.post, headers, response_status_code, url, with_basic_auth)
 

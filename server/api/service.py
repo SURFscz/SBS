@@ -301,7 +301,7 @@ def has_member_access_to_service(service_id):
     return has_access, 200
 
 
-@service_api.route("/<service_id>", strict_slashes=False)
+@service_api.route("/<int:service_id>", strict_slashes=False)
 @json_endpoint
 def service_by_id(service_id):
     confirm_read_access(service_id, override_func=user_service)
@@ -338,8 +338,8 @@ def service_by_id(service_id):
 
     if add_admin_info:
         with db.engine.connect() as conn:
-            sql = text(f"SELECT COUNT(*) FROM services_collaborations WHERE service_id = {service_id}")
-            res["collaboration_count"] = next(conn.execute(sql))[0]
+            sql = text("SELECT COUNT(*) FROM services_collaborations WHERE service_id = :service_id")
+            res["collaboration_count"] = next(conn.execute(sql, {"service_id": service_id}))[0]
     return res, 200
 
 
