@@ -2,8 +2,6 @@ from datetime import timedelta
 
 import requests
 
-from flask import session
-
 from server.db.db import db
 from server.db.domain import PamSSOSession, User, Service
 from server.test.abstract_test import AbstractTest
@@ -226,10 +224,10 @@ class TestPamWebSSO(AbstractTest):
         # SSH server starts pam weblogin SSO flow by calling the start endpoint with the api token
         # Peter should have access to the storage service by being a member of the ufra_research collaboration
         session_response = self.post("/pam-weblogin/start",
-                        body={"user_id": "urn:peter",
-                              "attribute": "uid"},
-                        with_basic_auth=False,
-                        headers={"Authorization": f"bearer {service_storage_token}"})
+                                        body={"user_id": "urn:peter",
+                                                "attribute": "uid"},
+                                        with_basic_auth=False,
+                                        headers={"Authorization": f"bearer {service_storage_token}"})
 
         self.assertEqual(session_response["result"], 'OK')
 
@@ -242,21 +240,21 @@ class TestPamWebSSO(AbstractTest):
         # a correct pin is returned
         pin = pin_retrieval["pin"]
         pin_checking = self.post("/pam-weblogin/check-pin",
-                        body={"session_id": session_id,
-                              "pin": pin},
-                        with_basic_auth=False,
-                        headers={"Authorization": f"bearer {service_storage_token}"})
-        
+                                    body={"session_id": session_id,
+                                            "pin": pin},
+                                    with_basic_auth=False,
+                                    headers={"Authorization": f"bearer {service_storage_token}"})
+
         self.assertTrue(pin_checking["collaborations"])
 
     def test_full_pam_flow_with_wrong_user(self):
         self.login("urn:hannibal")
         # SSH server starts pam weblogin SSO flow by calling the start endpoint with the api token for user Peter
         session_response = self.post("/pam-weblogin/start",
-                        body={"user_id": "urn:peter",
-                              "attribute": "uid"},
-                        with_basic_auth=False,
-                        headers={"Authorization": f"bearer {service_storage_token}"})
+                                        body={"user_id": "urn:peter",
+                                                "attribute": "uid"},
+                                        with_basic_auth=False,
+                                        headers={"Authorization": f"bearer {service_storage_token}"})
 
         self.assertEqual(session_response["result"], 'OK')
 
@@ -271,9 +269,9 @@ class TestPamWebSSO(AbstractTest):
         self.assertFalse(pin)
 
         pin_checking = self.post("/pam-weblogin/check-pin",
-                        body={"session_id": session_id,
-                              "pin": pin},
-                        with_basic_auth=False,
-                        headers={"Authorization": f"bearer {service_storage_token}"})
-        
+                                    body={"session_id": session_id,
+                                            "pin": pin},
+                                    with_basic_auth=False,
+                                    headers={"Authorization": f"bearer {service_storage_token}"})
+
         self.assertEqual(pin_checking["result"], 'FAIL')

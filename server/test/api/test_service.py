@@ -76,16 +76,16 @@ class TestService(AbstractTest):
     def test_find_by_id_service_admin_sql_injection(self):
         service = self.find_entity_by_name(Service, service_cloud_name)
         self.login("urn:james")
-        
-        try:
-            service_details = self.get_without_assert(f"api/services/{service.id}; CREATE TABLE sqli_probe (id INT);", with_basic_auth=False)
 
-            injected_table = db.session.execute(text(f"SHOW TABLES LIKE 'sqli_probe';")).fetchall()
+        try:
+            self.get_without_assert(f"api/services/{service.id}; CREATE TABLE sqli_probe (id INT);", with_basic_auth=False)
+
+            injected_table = db.session.execute(text("SHOW TABLES LIKE 'sqli_probe';")).fetchall()
 
             self.assertEqual([], injected_table)
 
         finally:
-            db.session.execute(text(f"DROP TABLE IF EXISTS sqli_probe;"))
+            db.session.execute(text("DROP TABLE IF EXISTS sqli_probe;"))
 
     def test_find_by_id_service_admin_has_bearer_token(self):
         service = self.find_entity_by_name(Service, service_monitor_name)
