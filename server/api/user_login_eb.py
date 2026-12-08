@@ -285,5 +285,11 @@ def interrupt():
     client_base_url = current_app.app_config.base_url
     args = urllib.parse.urlencode(parameters)
     # Dead-end errors do not go the interrupt, which is a protected resource and enforces login, mfa, aup, service_aup.
-    path = "service-denied" if UserCode.dead_end(error_status) else "interrupt"
+    if UserCode.dead_end(error_status):
+        # Now delete the user_nonce
+        db.session.delete(user_nonce)
+        db.session.commit()
+        path = "service-denied"
+    else:
+        path = "interrupt"
     return redirect(f"{client_base_url}/{path}?{args}")
