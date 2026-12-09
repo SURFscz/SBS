@@ -3,10 +3,10 @@ from datetime import timedelta
 import requests
 
 from server.db.db import db
-from server.db.domain import PamSSOSession, User, Service
+from server.db.domain import PamSSOSession, User, Service, Group, CollaborationMembership
 from server.test.abstract_test import AbstractTest
 from server.test.seed import pam_session_id, service_storage_name, service_storage_token, \
-    pam_invalid_service_session_id, user_roger_name, service_storage_abbreviation
+    pam_invalid_service_session_id, user_roger_name, service_storage_abbreviation, group_science_name
 from server.tools import dt_now
 
 
@@ -149,6 +149,15 @@ class TestPamWebSSO(AbstractTest):
     def test_check_pin_success(self):
         self.login("urn:peter", user_info={"name": "urn:peter"})
 
+        # Peter is a member of ufra_research (linked to storage) but not of its groups by default.
+        # Add him to Science only — the response must not include other CO groups.
+        peter = self.find_entity_by_name(User, "urn:peter")
+        membership = CollaborationMembership.query.filter(
+            CollaborationMembership.user_id == peter.id).one()
+        science = self.find_entity_by_name(Group, group_science_name)
+        science.collaboration_memberships.append(membership)
+        self.save_entity(science)
+
         res = self.post("/pam-weblogin/check-pin",
                         body={"session_id": pam_session_id,
                               "pin": "1234"},
@@ -157,7 +166,8 @@ class TestPamWebSSO(AbstractTest):
         self.assertEqual("SUCCESS", res["result"])
         self.assertEqual("peter", res["username"])
         self.assertEqual(1, len(res["collaborations"]))
-        self.assertEqual(2, len(res["groups"]))
+        self.assertEqual(1, len(res["groups"]))
+        self.assertEqual("science", res["groups"][0]["short_name"])
         # The session must be removed
         self.get(f"/pam-weblogin/{pam_session_id}", with_basic_auth=False, response_status_code=404)
         peter = self.find_entity_by_name(User, "urn:peter")

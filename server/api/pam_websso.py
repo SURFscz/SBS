@@ -66,7 +66,7 @@ def _validate_pam_sso_session(pam_sso_session: PamSSOSession, pin, validate_pin,
                 }
             )
 
-            for g in m.collaboration.groups:
+            for g in m.groups:
                 groups.append(
                     {
                         "short_name": g.short_name,
