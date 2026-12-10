@@ -311,6 +311,7 @@ class TestUserLoginEB(AbstractTest):
 
             self.assertEqual(f"http://localhost:3000/service-denied?{args}",
                              res.location)
+            self.assertIsNone(UserNonce.query.filter(UserNonce.nonce == user_nonce.nonce).first())
 
             # Now verify that a call to me returns the none user
             user = self.client.get("/api/users/me", ).json
