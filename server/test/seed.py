@@ -124,6 +124,19 @@ service_request_gpt_uuid4 = str(uuid.uuid4())
 service_invitation_cloud_hash = generate_token()
 service_invitation_wiki_expired_hash = generate_token()
 
+service_free_for_all_props = {
+    "entity_id": "https://ffa-service",
+    "non_member_users_access_allowed": True,
+    "name": "Free For All Service",
+    "abbreviation": "ffa-service"
+}
+
+# mail = Service(entity_id=service_mail_entity_id, name=service_mail_name, contact_email=john.email,
+#                    override_access_allowed_all_connections=False, automatic_connection_allowed=True,
+#                    logo=read_image("email.png"),
+#                    accepted_user_policy="https://google.nl", allowed_organisations=[uuc, ufra], abbreviation="mail",
+#                    privacy_policy="https://privacy.org", security_email="sec@org.nl")
+
 # tokens
 invitation_hash_curious = generate_token()
 invitation_hash_no_way = generate_token()
@@ -157,6 +170,12 @@ def read_image(file_name, directory="images", transform=True):
         image_cache[file] = image
         return image
 
+# service_free_for_all = Service(entity_id=service_mail_entity_id, name=service_mail_name, contact_email=john.email,
+#                                 override_access_allowed_all_connections=False, automatic_connection_allowed=True,
+#                                 logo=read_image("email.png"),
+#                                 accepted_user_policy="https://google.nl", non_member_users_access_allowed=True,
+#                                 abbreviation="mail", privacy_policy="https://privacy.org", security_email="sec@org.nl")
+
 
 def persist_instance(db, *objs):
     required_attrs = ["created_by", "updated_by"]
@@ -188,8 +207,8 @@ def seed(db, app_config, skip_seed=False):
         return
 
     john = User(uid="urn:john", name=user_john_name, email="john@example.org", username="john",
-                address="Postal 1234AA", external_id="86eee601-770f-4df3-bd4c-181a2edcbb2f",
-                eduperson_principal_name="john@woods.io", last_login_date=yesterday)
+            address="Postal 1234AA", external_id="86eee601-770f-4df3-bd4c-181a2edcbb2f",
+            eduperson_principal_name="john@woods.io", last_login_date=yesterday)
     peter = User(uid="urn:peter", name=user_peter_name, email="peter@example.org", username="peter",
                  external_id="b7fdbc01-5b5a-4028-b90a-5409f380e603",
                  last_login_date=yesterday)
@@ -492,9 +511,11 @@ def seed(db, app_config, skip_seed=False):
                       allow_restricted_orgs=True,
                       access_allowed_for_all=True,
                       ldap_enabled=False)
+    
+    service_free_for_all = Service(**service_free_for_all_props)
 
     persist_instance(db, mail, wireless, cloud, storage, wiki, network, service_ssh, uuc_scheduler,
-                     service_empty, demo_sp, demo_rp)
+                     service_empty, demo_sp, demo_rp, service_free_for_all)
 
     service_monitor = Service(entity_id="https://ldap-monitor.example.org", name=service_monitor_name,
                               description="Used for monitoring LDAP and SCIM.  NIET AANKOMEN.",

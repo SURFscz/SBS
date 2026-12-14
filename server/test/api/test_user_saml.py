@@ -5,7 +5,8 @@ from server.db.db import db
 from server.db.domain import Collaboration, Service, User, UserLogin
 from server.test.abstract_test import AbstractTest
 from server.test.seed import (user_john_name, service_network_entity_id, service_mail_entity_id,
-                              co_ai_computing_name, user_sarah_name, service_mail_name, unihard_short_name)
+                              co_ai_computing_name, user_sarah_name, service_mail_name, unihard_short_name,
+                              service_free_for_all_props)
 from server.tools import dt_now
 
 
@@ -349,3 +350,33 @@ class TestUserSaml(AbstractTest):
 
         self.assertTrue("attributes" in res)
         self.assertTrue("attributes" not in res_eduid)
+
+    def test_proxy_authz_free_for_all_service(self):
+        # During the migration from eduTEAMS to EngineBlock,
+        # an edge case has occurred.
+        # When SBS itself still uses eduTEAMS as its primary authentication proxy,
+        # and a free-for-all service already uses the new EB route,
+        # SBS needs to be able to find a new user who has been created with little PII.
+
+        # Arrange
+        service = service_free_for_all_props.copy()
+        unknown_user = {
+            "user_id": "urn:collab:person:unknown",
+            "eppn": "unknown@example.com",
+            "email": "unknown@example.com"
+        }
+        # Log in with unknown user with realistic eb payload to service via proxy_authz_eb
+        self.post_without_assert("api/users/authz_eb", body={
+            "service_id": service["entity_id"],
+            "issuer_id": "issuer.com"
+        } | unknown_user)
+
+        # Act
+        # Log in to SBS itself via proxy_authz
+        res = self.post_without_assert("/api/users/proxy_authz",
+                        body={"service_id": service["entity_id"], "issuer_id": "issuer.com"
+                        } | unknown_user)
+        
+        # Assert
+        # verify that same person is retrieved as used proxy_authz_eb
+        pass
