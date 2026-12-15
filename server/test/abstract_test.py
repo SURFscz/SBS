@@ -195,7 +195,7 @@ class AbstractTest(TestCase):
         return self._do_call(body, self.client.post, headers, response_status_code, url, with_basic_auth)
 
     def post_without_assert(self, url, body={}, headers={}, with_basic_auth=True):
-        return self._do_call_without_assert(body, self.client.post, headers, url, with_basic_auth)
+        return self._do_call_without_assert(body, self.client.post, headers, url, with_basic_auth=True)
 
     def put(self, url, body={}, headers={}, response_status_code=201, with_basic_auth=True):
         return self._do_call(body, self.client.put, headers, response_status_code, url, with_basic_auth)

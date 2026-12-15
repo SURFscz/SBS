@@ -1,4 +1,5 @@
 import datetime
+import responses
 
 from server.auth.user_codes import UserCode
 from server.db.db import db
@@ -351,6 +352,7 @@ class TestUserSaml(AbstractTest):
         self.assertTrue("attributes" in res)
         self.assertTrue("attributes" not in res_eduid)
 
+    @responses.activate
     def test_proxy_authz_free_for_all_service(self):
         # During the migration from eduTEAMS to EngineBlock,
         # an edge case has occurred.
@@ -360,23 +362,59 @@ class TestUserSaml(AbstractTest):
 
         # Arrange
         service = service_free_for_all_props.copy()
-        unknown_user = {
+        unknown_user_eb_payload = {
             "user_id": "urn:collab:person:unknown",
             "eppn": "unknown@example.com",
             "email": "unknown@example.com"
         }
+        unknown_user_eduteams_payload = {
+            "sub": "unknown@sram.surf.nl",
+            "eduperson_principal_name": "unknown@example.com",
+            "email": "unknown@example.com"
+        }
         # Log in with unknown user with realistic eb payload to service via proxy_authz_eb
-        self.post_without_assert("api/users/authz_eb", body={
-            "service_id": service["entity_id"],
-            "issuer_id": "issuer.com"
-        } | unknown_user)
+        ffa_user = self.post_without_assert(
+            "api/users/authz_eb",
+            with_basic_auth=False,
+            headers={"Authorization": self.app.app_config.engine_block.api_token},
+            body={
+                "service_id": service["entity_id"],
+                "issuer_id": "issuer.com",
+                "continue_url": self.app.app_config.oidc.continue_eb_redirect_uri,
+            } | unknown_user_eb_payload)
+
+        self.assertEqual('NEW_FREE_RIDE_USER', ffa_user["message"])
+
+        eb_user = User.query.filter(User.uid == unknown_user_eb_payload["user_id"]).one()
+        # self.assertEqual()
 
         # Act
         # Log in to SBS itself via proxy_authz
-        res = self.post_without_assert("/api/users/proxy_authz",
-                        body={"service_id": service["entity_id"], "issuer_id": "issuer.com"
-                        } | unknown_user)
-        
+        response = self.post_without_assert("/api/users/proxy_authz",
+                        body={"service_id": "sram", "issuer_id": "issuer.com"
+                        } | unknown_user_eb_payload)
+        self.assertEqual("authorized", response["status"]["result"])
+
+        # Need to mock eduTEAMS sending a different payload
+        responses.add(responses.POST, current_app.app_config.oidc.token_endpoint,
+                      json={"access_token": "some_token", "id_token": self.sign_jwt({"acr": "nope"})},
+                      status=200)
+        responses.add(responses.GET, current_app.app_config.oidc.userinfo_endpoint,
+                      json={"sub": "urn:john", "voperson_external_id": "test@idp.test"},
+                      status=200)
+        responses.add(responses.GET, current_app.app_config.oidc.jwks_endpoint,
+                      read_file("test/data/public.json"), status=200)
+        with requests.Session():
+            if not redirect_expected:
+                redirect_expected = current_app.app_config.base_url
+
+            res = self.client.get("/api/users/resume-session?code=123456")
+            self.assertEqual(redirect_expected, res.headers.get("Location"))
+            user = self.client.get("/api/users/me", ).json
+
+            self.assertTrue(user["second_factor_confirmed"])
+            self.assertTrue("organisation_memberships" in user)
+
         # Assert
-        # verify that same person is retrieved as used proxy_authz_eb
-        pass
+        # Verify that same person is retrieved as used proxy_authz_eb
+        
