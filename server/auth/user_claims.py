@@ -17,8 +17,6 @@ from server.mail import mail_error
 from server.tools import dt_now
 
 claim_attribute_mapping_value = [
-    {"sub": "uid"},
-    {"sub": "collab_person_id"},
     {"name": "name"},
     {"given_name": "given_name"},
     {"family_name": "family_name"},

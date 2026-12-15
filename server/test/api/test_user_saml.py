@@ -366,12 +366,16 @@ class TestUserSaml(AbstractTest):
         unknown_user_eb_payload = {
             "user_id": "urn:collab:person:unknown",
             "eppn": "unknown@example.com",
-            "email": "unknown@example.com"
         }
-        unknown_user_eduteams_payload = {
+        unknown_user_eduteams_payload_backchannel = {
+            "user_id": "unknown@sram.surf.nl",
+            "eduperson_principal_name": "unknown@example.com",
+            "email": "unknown@email.com"
+        }
+        unknown_user_eduteams_payload_userinfo = {
             "sub": "unknown@sram.surf.nl",
             "eduperson_principal_name": "unknown@example.com",
-            "email": "unknown@example.com"
+            "email": "unknown@email.com"
         }
         # Log in with unknown user with realistic eb payload to service via proxy_authz_eb
         ffa_user = self.post_without_assert(
@@ -386,14 +390,14 @@ class TestUserSaml(AbstractTest):
 
         self.assertEqual('NEW_FREE_RIDE_USER', ffa_user["message"])
 
-        eb_user = User.query.filter(User.uid == unknown_user_eb_payload["user_id"]).one()
+        eb_user = User.query.filter(User.collab_person_id == unknown_user_eb_payload["user_id"]).one()
         self.assertIsNotNone(eb_user)
 
         # Act
         # Log in to SBS itself via proxy_authz
         response = self.post_without_assert("/api/users/proxy_authz",
                         body={"service_id": "sram", "issuer_id": "issuer.com"
-                        } | unknown_user_eb_payload)
+                        } | unknown_user_eduteams_payload_backchannel)
         self.assertEqual("authorized", response["status"]["result"])
 
         # Need to mock eduTEAMS sending a different payload
@@ -401,14 +405,16 @@ class TestUserSaml(AbstractTest):
                       json={"access_token": "some_token", "id_token": self.sign_jwt({"acr": "nope"})},
                       status=200)
         responses.add(responses.GET, self.app.app_config.oidc.userinfo_endpoint,
-                      json=unknown_user_eduteams_payload,
+                      json=unknown_user_eduteams_payload_userinfo,
                       status=200)
         responses.add(responses.GET, self.app.app_config.oidc.jwks_endpoint,
                       read_file("test/data/public.json"), status=200)
 
         res = self.client.get("/api/users/resume-session?code=123456")
-        user = self.client.get("/api/users/me", ).json
+
+        eduteams_user = User.query.filter(User.email == unknown_user_eduteams_payload_userinfo["email"]).one()
+        eb_user = User.query.filter(User.collab_person_id == unknown_user_eb_payload["user_id"]).one()
 
         # Assert
         # Verify that same person is retrieved as used proxy_authz_eb
-        pass
+        self.assertEqual(eduteams_user, eb_user)

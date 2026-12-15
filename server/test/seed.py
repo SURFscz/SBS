@@ -131,12 +131,6 @@ service_free_for_all_props = {
     "abbreviation": "ffa-service"
 }
 
-# mail = Service(entity_id=service_mail_entity_id, name=service_mail_name, contact_email=john.email,
-#                    override_access_allowed_all_connections=False, automatic_connection_allowed=True,
-#                    logo=read_image("email.png"),
-#                    accepted_user_policy="https://google.nl", allowed_organisations=[uuc, ufra], abbreviation="mail",
-#                    privacy_policy="https://privacy.org", security_email="sec@org.nl")
-
 # tokens
 invitation_hash_curious = generate_token()
 invitation_hash_no_way = generate_token()
@@ -169,12 +163,6 @@ def read_image(file_name, directory="images", transform=True):
         image = transform_image(c) if transform else base64.encodebytes(c).decode("utf-8")
         image_cache[file] = image
         return image
-
-# service_free_for_all = Service(entity_id=service_mail_entity_id, name=service_mail_name, contact_email=john.email,
-#                                 override_access_allowed_all_connections=False, automatic_connection_allowed=True,
-#                                 logo=read_image("email.png"),
-#                                 accepted_user_policy="https://google.nl", non_member_users_access_allowed=True,
-#                                 abbreviation="mail", privacy_policy="https://privacy.org", security_email="sec@org.nl")
 
 
 def persist_instance(db, *objs):
