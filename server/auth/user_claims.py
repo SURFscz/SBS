@@ -17,6 +17,8 @@ from server.mail import mail_error
 from server.tools import dt_now
 
 claim_attribute_mapping_value = [
+    {"sub": "uid"},
+    {"sub": "collab_person_id"},
     {"name": "name"},
     {"given_name": "given_name"},
     {"family_name": "family_name"},
@@ -55,7 +57,10 @@ def generate_unique_username(user: User, max_count=10000):
     return "".join(random.sample(string.ascii_lowercase, k=14))
 
 
-def add_user_claims(user_info_json, uid, user):
+def add_user_claims(user_info_json, uid, user, prevent_overwriting_uid=False):
+    if prevent_overwriting_uid:
+        claim_attribute_mapping_value.remove({"sub": "uid"})
+        claim_attribute_mapping_value.remove({"sub": "collab_person_id"})
     for claim in claim_attribute_mapping_value:
         for key, attr in claim.items():
             add_user_info_attr(key, attr, user, user_info_json)

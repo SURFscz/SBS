@@ -364,14 +364,14 @@ def resume_session():
         user = User(uid=uid, external_id=str(uuid.uuid4()), created_by="system", updated_by="system")
         # We need to avoid an auto-insert after flushing a query
         user = db.session.merge(user)
-        add_user_claims(user_info_json, uid, user)
+        add_user_claims(user_info_json, uid, user, prevent_overwriting_uid=True)
 
         # last_login_date is set later in this method
         user.last_accessed_date = dt_now()
         logger.info(f"Provisioning new user {user.uid}")
     else:
         logger.info(f"Updating user {user.uid} with new claims {user_info_json}")
-        add_user_claims(user_info_json, uid, user)
+        add_user_claims(user_info_json, uid, user, prevent_overwriting_uid=True)
 
     # Check if we need a second factor for the user
     idp_performed_mfa = id_token.get("acr") == ACR_VALUES
