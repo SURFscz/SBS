@@ -124,6 +124,13 @@ service_request_gpt_uuid4 = str(uuid.uuid4())
 service_invitation_cloud_hash = generate_token()
 service_invitation_wiki_expired_hash = generate_token()
 
+service_free_for_all_props = {
+    "entity_id": "https://ffa-service",
+    "non_member_users_access_allowed": True,
+    "name": "Free For All Service",
+    "abbreviation": "ffa-service"
+}
+
 # tokens
 invitation_hash_curious = generate_token()
 invitation_hash_no_way = generate_token()
@@ -493,8 +500,10 @@ def seed(db, app_config, skip_seed=False):
                       access_allowed_for_all=True,
                       ldap_enabled=False)
 
+    service_free_for_all = Service(**service_free_for_all_props)
+
     persist_instance(db, mail, wireless, cloud, storage, wiki, network, service_ssh, uuc_scheduler,
-                     service_empty, demo_sp, demo_rp)
+                     service_empty, demo_sp, demo_rp, service_free_for_all)
 
     service_monitor = Service(entity_id="https://ldap-monitor.example.org", name=service_monitor_name,
                               description="Used for monitoring LDAP and SCIM.  NIET AANKOMEN.",

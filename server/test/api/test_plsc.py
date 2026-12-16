@@ -60,7 +60,7 @@ class TestPlsc(AbstractTest):
         user_gets_deleted = next(u for u in users_ if u["name"] == "user_gets_deleted")
         self.assertEqual(365, user_gets_deleted["sram_inactive_days"])
         services_ = res["services"]
-        self.assertEqual(12, len(services_))
+        self.assertEqual(13, len(services_))
         wiki = next(s for s in services_ if s["entity_id"] == service_wiki_entity_id)
         self.assertEqual(wiki["contact_email"], "help@wiki.com")
         self.assertEqual(wiki["name"], "Wiki")
