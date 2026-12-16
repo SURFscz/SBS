@@ -152,6 +152,9 @@ class AbstractTest(TestCase):
     def post(self, url, body={}, headers={}, response_status_code=201, with_basic_auth=True):
         return self._do_call(body, self.client.post, headers, response_status_code, url, with_basic_auth)
 
+    def post_without_assert(self, url, body={}, headers={}, with_basic_auth=True):
+        return self._do_call_without_assert(body, self.client.post, headers, url, with_basic_auth=True)
+
     def put(self, url, body={}, headers={}, response_status_code=201, with_basic_auth=True):
         return self._do_call(body, self.client.put, headers, response_status_code, url, with_basic_auth)
 
@@ -164,6 +167,13 @@ class AbstractTest(TestCase):
                             data=json.dumps(body),
                             content_type="application/json")
             self.assertEqual(response_status_code, response.status_code, msg=str(response.json))
+            return response.json
+
+    def _do_call_without_assert(self, body, call, headers, url, with_basic_auth):
+        with requests.Session():
+            response = call(url, headers={**BASIC_AUTH_HEADER, **headers} if with_basic_auth else headers,
+                            data=json.dumps(body),
+                            content_type="application/json")
             return response.json
 
     def delete(self, url, primary_key=None, with_basic_auth=True, response_status_code=204, headers={}):

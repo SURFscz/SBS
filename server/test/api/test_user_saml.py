@@ -1,12 +1,14 @@
 import datetime
+import responses
 
 from server.auth.user_codes import UserCode
 from server.db.db import db
 from server.db.domain import Collaboration, Service, User, UserLogin
 from server.test.abstract_test import AbstractTest
 from server.test.seed import (user_john_name, service_network_entity_id, service_mail_entity_id,
-                              co_ai_computing_name, user_sarah_name, service_mail_name, unihard_short_name)
-from server.tools import dt_now
+                              co_ai_computing_name, user_sarah_name, service_mail_name, unihard_short_name,
+                              service_free_for_all_props)
+from server.tools import dt_now, read_file
 
 
 class TestUserSaml(AbstractTest):
@@ -349,3 +351,71 @@ class TestUserSaml(AbstractTest):
 
         self.assertTrue("attributes" in res)
         self.assertTrue("attributes" not in res_eduid)
+
+    @responses.activate
+    def test_proxy_authz_free_for_all_service(self):
+        # During the migration from eduTEAMS to EngineBlock,
+        # an edge case has occurred.
+        # When SBS itself still uses eduTEAMS as its primary authentication proxy,
+        # and a free-for-all service already uses the new EB route,
+        # SBS needs to be able to find a new user who has been created with little PII.
+
+        # Arrange
+        service = service_free_for_all_props.copy()
+        unknown_user_eb_payload = {
+            "user_id": "urn:collab:person:unknown",
+            "eppn": "unknown@example.com",
+        }
+        unknown_user_eduteams_payload_backchannel = {
+            "user_id": "unknown@sram.surf.nl",
+            "eduperson_principal_name": "unknown@example.com",
+            "email": "unknown@email.com"
+        }
+        unknown_user_eduteams_payload_userinfo = {
+            "sub": "unknown@sram.surf.nl",
+            "eduperson_principal_name": "unknown@example.com",
+            "email": "unknown@email.com"
+        }
+        # Log in with unknown user with realistic eb payload to service via proxy_authz_eb
+        ffa_user = self.post_without_assert(
+            "api/users/authz_eb",
+            with_basic_auth=False,
+            headers={"Authorization": self.app.app_config.engine_block.api_token},
+            body={
+                "service_id": service["entity_id"],
+                "issuer_id": "issuer.com",
+                "continue_url": self.app.app_config.oidc.continue_eb_redirect_uri,
+            } | unknown_user_eb_payload)
+
+        self.assertEqual('NEW_FREE_RIDE_USER', ffa_user["message"])
+
+        eb_user = User.query.filter(User.collab_person_id == unknown_user_eb_payload["user_id"]).one()
+        self.assertIsNotNone(eb_user)
+
+        # Act
+        # Log in to SBS itself via proxy_authz
+        response = self.post_without_assert(
+            "/api/users/proxy_authz",
+            body={
+                "service_id": "sram", "issuer_id": "issuer.com"
+            } | unknown_user_eduteams_payload_backchannel)
+        self.assertEqual("authorized", response["status"]["result"])
+
+        # Need to mock eduTEAMS sending a different payload
+        responses.add(responses.POST, self.app.app_config.oidc.token_endpoint,
+                      json={"access_token": "some_token", "id_token": self.sign_jwt({"acr": "nope"})},
+                      status=200)
+        responses.add(responses.GET, self.app.app_config.oidc.userinfo_endpoint,
+                      json=unknown_user_eduteams_payload_userinfo,
+                      status=200)
+        responses.add(responses.GET, self.app.app_config.oidc.jwks_endpoint,
+                      read_file("test/data/public.json"), status=200)
+
+        self.client.get("/api/users/resume-session?code=123456")
+
+        eduteams_user = User.query.filter(User.email == unknown_user_eduteams_payload_userinfo["email"]).one()
+        eb_user = User.query.filter(User.collab_person_id == unknown_user_eb_payload["user_id"]).one()
+
+        # Assert
+        # Verify that same person is retrieved as used proxy_authz_eb
+        self.assertEqual(eduteams_user, eb_user)

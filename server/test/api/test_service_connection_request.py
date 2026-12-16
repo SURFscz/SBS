@@ -138,7 +138,7 @@ class TestServiceConnectionRequest(AbstractTest):
         self.login("urn:sarah")
         data = {
             "collaboration_id": collaboration.id,
-            "service_id": "1234",
+            "service_id": "3468798659746878",
             "message": "Pretty please"
         }
 

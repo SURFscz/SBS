@@ -340,19 +340,13 @@ def resume_session():
     email = user_info_json.get("email")
     email_verified = user_info_json.get("email_verified", False)
 
-    conditions = [
-        User.uid == uid,
-    ]
+    user = User.query.filter(User.uid == uid).first()
 
-    if eduperson_principal_name:
-        conditions = [
-            User.eduperson_principal_name == eduperson_principal_name
-        ]
+    if user is None and eduperson_principal_name:
+        user = User.query.filter(User.eduperson_principal_name == eduperson_principal_name).first()
 
-    if email and email_verified:
-        conditions.append(User.email == email)
-
-    user = User.query.filter(or_(*conditions)).first()
+    if user is None and (email and email_verified):
+        user = User.query.filter(User.email == email).first()
 
     encoded_id_token = token_json["id_token"]
     id_token = decode_jwt_token(encoded_id_token)
@@ -370,14 +364,14 @@ def resume_session():
         user = User(uid=uid, external_id=str(uuid.uuid4()), created_by="system", updated_by="system")
         # We need to avoid an auto-insert after flushing a query
         user = db.session.merge(user)
-        add_user_claims(user_info_json, uid, user)
+        add_user_claims(user_info_json, uid, user, prevent_overwriting_uid=True)
 
         # last_login_date is set later in this method
         user.last_accessed_date = dt_now()
         logger.info(f"Provisioning new user {user.uid}")
     else:
         logger.info(f"Updating user {user.uid} with new claims {user_info_json}")
-        add_user_claims(user_info_json, uid, user)
+        add_user_claims(user_info_json, uid, user, prevent_overwriting_uid=True)
 
     # Check if we need a second factor for the user
     idp_performed_mfa = id_token.get("acr") == ACR_VALUES
