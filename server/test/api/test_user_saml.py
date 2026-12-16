@@ -1,6 +1,5 @@
 import datetime
 import responses
-import requests
 
 from server.auth.user_codes import UserCode
 from server.db.db import db
@@ -395,9 +394,11 @@ class TestUserSaml(AbstractTest):
 
         # Act
         # Log in to SBS itself via proxy_authz
-        response = self.post_without_assert("/api/users/proxy_authz",
-                        body={"service_id": "sram", "issuer_id": "issuer.com"
-                        } | unknown_user_eduteams_payload_backchannel)
+        response = self.post_without_assert(
+            "/api/users/proxy_authz",
+            body={
+                "service_id": "sram", "issuer_id": "issuer.com"
+            } | unknown_user_eduteams_payload_backchannel)
         self.assertEqual("authorized", response["status"]["result"])
 
         # Need to mock eduTEAMS sending a different payload
@@ -410,7 +411,7 @@ class TestUserSaml(AbstractTest):
         responses.add(responses.GET, self.app.app_config.oidc.jwks_endpoint,
                       read_file("test/data/public.json"), status=200)
 
-        res = self.client.get("/api/users/resume-session?code=123456")
+        self.client.get("/api/users/resume-session?code=123456")
 
         eduteams_user = User.query.filter(User.email == unknown_user_eduteams_payload_userinfo["email"]).one()
         eb_user = User.query.filter(User.collab_person_id == unknown_user_eb_payload["user_id"]).one()
