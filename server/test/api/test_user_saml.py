@@ -365,6 +365,7 @@ class TestUserSaml(AbstractTest):
         unknown_user_eb_payload = {
             "user_id": "urn:collab:person:unknown",
             "eppn": "unknown@example.com",
+            "email": ["unknown@email.com"]
         }
         unknown_user_eduteams_payload_backchannel = {
             "user_id": "unknown@sram.surf.nl",
