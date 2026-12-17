@@ -16,6 +16,7 @@ from server.db.db import db
 from server.db.defaults import PROXY_AUTHZ_EB
 from server.db.domain import User, Service, UserNonce
 from server.db.models import log_user_login
+from server.auth.user_claims import generate_unique_username  # noqa: E402
 
 user_login_eb = Blueprint("user_login_eb", __name__, url_prefix="/api/users")
 
@@ -133,8 +134,11 @@ def proxy_authz_eb():
     elif not user:
         free_rider = service.non_member_users_access_allowed
         if free_rider:
+            email = emails[0] if emails else None
             user = User(uid=collab_person_id, collab_person_id=collab_person_id, external_id=str(uuid.uuid4()),
-                        eduperson_principal_name=eppn, created_by="system", updated_by="system")
+                        eduperson_principal_name=eppn, email=email or None, created_by="system", updated_by="system")
+            username = generate_unique_username(user)
+            user.username = username
             user = db.session.merge(user)
             user_nonce.user = user
             user_nonce.error_status = UserCode.NEW_FREE_RIDE_USER.value
