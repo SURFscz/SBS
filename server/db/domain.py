@@ -1048,6 +1048,8 @@ class UserNonce(Base, db.Model):
     created_at = db.Column("created_at", TZDateTime(), server_default=db.text("CURRENT_TIMESTAMP"),
                            nullable=False)
 
+    audit_log_exclude = True
+
 
 class RateLimitInfo(Base, db.Model):
     __tablename__ = "rate_limits_infos"

@@ -14,6 +14,7 @@ from server.cron.open_requests import open_requests
 from server.cron.orphan_users import delete_orphan_users
 from server.cron.outstanding_requests import outstanding_requests
 from server.cron.scim_sweep_services import scim_sweep_services
+from server.cron.user_nonces_cleanup import cleanup_user_nonces
 from server.cron.user_suspending import suspend_users
 
 
@@ -25,6 +26,7 @@ def start_scheduling(app):
                "misfire_grace_time": 60 * 60 * 12, "coalesce": True}
     scheduler.add_job(func=suspend_users, hour=retention.cron_hour_of_day, **options)
     scheduler.add_job(func=parse_idp_metadata, hour=retention.cron_hour_of_day, **options)
+    scheduler.add_job(func=cleanup_user_nonces, hour=retention.cron_hour_of_day, **options)
 
     if cfg.scim_sweep.enabled:
         sweep_services_options = {**options, **{"hour": "*", "minute": cfg.scim_sweep.cron_minutes_expression}}
