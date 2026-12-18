@@ -32,12 +32,17 @@ def _do_orphan_users(app):
         delete_date_threshold = now - datetime.timedelta(days=cfq.delete_days_threshold)
         excluded_user_accounts = [user.uid for user in app.app_config.excluded_user_accounts]
 
+        # user_nonces are technical leftovers of a login and are no sign of activity
         audit_log_subquery = ~AuditLog.query \
             .filter(or_(AuditLog.user_id == User.id, AuditLog.subject_id == User.id))\
-            .filter(AuditLog.target_type.not_in(["aups", "users"])) \
+            .filter(AuditLog.target_type.not_in(["aups", "users", "user_nonces"])) \
             .exists()
+        # Users with access to a service without membership (free riders, users of the CRM organisation of the
+        # service) have no audit trail, so we keep them as long as they log in
+        no_recent_login = or_(User.last_login_date.is_(None), User.last_login_date < delete_date_threshold)
         users = User.query.filter(audit_log_subquery) \
             .filter(User.created_at < delete_date_threshold) \
+            .filter(no_recent_login) \
             .filter(User.uid.not_in(excluded_user_accounts)) \
             .all()
 
