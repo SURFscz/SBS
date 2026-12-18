@@ -1,6 +1,7 @@
 import logging
 import urllib.parse
 import uuid
+from datetime import timedelta
 
 from flask import Blueprint, current_app, request as current_request, redirect, session, jsonify
 from werkzeug.exceptions import Forbidden, NotFound
@@ -10,14 +11,67 @@ from server.api.base import json_endpoint, send_error_mail, query_param
 from server.api.service_aups import has_agreed_with
 from server.auth.mfa import user_requires_sram_mfa, store_user_in_session
 from server.auth.service_access import has_user_access_to_service, collaboration_memberships_for_service
-from server.auth.user_claims import user_memberships, co_tags
+from server.auth.user_claims import user_memberships, co_tags, add_user_claims
 from server.auth.user_codes import UserCode
 from server.db.db import db
-from server.db.defaults import PROXY_AUTHZ_EB
+from server.db.defaults import PROXY_AUTHZ_EB, USER_NONCE_VALIDITY_MINUTES
 from server.db.domain import User, Service, UserNonce
 from server.db.models import log_user_login
+from server.tools import dt_now
 
 user_login_eb = Blueprint("user_login_eb", __name__, url_prefix="/api/users")
+
+SAML_SCHAC_HOME_ORGANIZATION = "urn:mace:terena.org:attribute-def:schacHomeOrganization"
+SAML_GIVEN_NAME = "urn:mace:dir:attribute-def:givenName"
+SAML_SURNAME = "urn:mace:dir:attribute-def:sn"
+SAML_MAIL = "urn:mace:dir:attribute-def:mail"
+SAML_SCOPED_AFFILIATION = "urn:mace:dir:attribute-def:eduPersonScopedAffiliation"
+
+
+def _first_saml_value(saml_attributes, name):
+    values = saml_attributes.get(name) if saml_attributes else None
+    return values[0] if values else None
+
+
+def _new_user_claims(saml_attributes, emails, schac_home_organisation):
+    # Only the claims needed for a user who has not logged in to SBS itself: a name and email for the interrupt
+    # screens, given / family name for the generated username, the scoped affiliation released to the service and
+    # the schac_home_organisation for the access rules. The claim names are those of the SBS OIDC login.
+    claims = {
+        "given_name": _first_saml_value(saml_attributes, SAML_GIVEN_NAME),
+        "family_name": _first_saml_value(saml_attributes, SAML_SURNAME),
+        "email": _first_saml_value(saml_attributes, SAML_MAIL) or (emails[0] if emails else None),
+        "eduperson_scoped_affiliation": (saml_attributes or {}).get(SAML_SCOPED_AFFILIATION),
+        "schac_home_organization": schac_home_organisation
+    }
+    # add_user_claims clears attributes for claims present with an empty value
+    return {key: value for key, value in claims.items() if value}
+
+
+def _authorization_error(service: Service, user: User, issuer_id: str):
+    # if none of CO's are not active, then this is the same as none of the CO's are not connected to the Service
+    if not has_user_access_to_service(service, user):
+        return UserCode.SERVICE_NOT_CONNECTED
+    if not has_agreed_with(user, service):
+        return UserCode.SERVICE_AUP_NOT_AGREED
+    # if IdP-base MFA is set, we assume everything is handled by the IdP, and we skip all checks here
+    # also skip if user has already recently performed MFA
+    if user_requires_sram_mfa(user, issuer_id):
+        return UserCode.SECOND_FA_REQUIRED
+    if not user.has_agreed_with_aup():
+        return UserCode.AUP_NOT_AGREED
+    return None
+
+
+def _valid_user_nonce(nonce):
+    created_after = dt_now() - timedelta(minutes=USER_NONCE_VALIDITY_MINUTES)
+    user_nonce = UserNonce.query \
+        .filter(UserNonce.nonce == nonce) \
+        .filter(UserNonce.created_at > created_after) \
+        .first()
+    if user_nonce is None:
+        raise NotFound(f"No user_nonce found for nonce {nonce}")
+    return user_nonce
 
 
 def user_attributes(service: Service, user: User):
@@ -77,6 +131,8 @@ def proxy_authz_eb():
         upstream_subject_id = upstream_saml_attributes.get("urn:oasis:names:tc:SAML:attribute:subject-id")[0]
     else:
         upstream_subject_id = None
+    upstream_schac_home = _first_saml_value(upstream_saml_attributes, SAML_SCHAC_HOME_ORGANIZATION)
+    schac_home_organisation = upstream_schac_home.lower() if upstream_schac_home else None
     emails = json_dict.get("email")
     service_entity_id = json_dict["service_id"].lower()
     issuer_id = json_dict["issuer_id"]
@@ -107,12 +163,28 @@ def proxy_authz_eb():
     if user is None and emails:
         for email in emails:
             user = User.query.filter(User.email == email).first()
+            if user:
+                break
 
     # Logic for unknown users is after the service check, but we want to add the collab_person_id if it is missing
-    if user and not user.collab_person_id:
-        user.collab_person_id = collab_person_id
-        db.session.merge(user)
-        db.session.commit()
+    # and keep the schac_home_organisation in sync with the IdP, as it is used for the access rules
+    if user:
+        user_changed = False
+        # Users are suspended for inactivity and the EB login is activity, like the SBS login in user.py
+        if user.suspended:
+            logger.info(f"Reactivating suspended user {user.uid} on EB login")
+            user.suspended = False
+            user.suspend_notifications = []
+            user_changed = True
+        if not user.collab_person_id:
+            user.collab_person_id = collab_person_id
+            user_changed = True
+        if schac_home_organisation and user.schac_home_organisation != schac_home_organisation:
+            user.schac_home_organisation = schac_home_organisation
+            user_changed = True
+        if user_changed:
+            db.session.merge(user)
+            db.session.commit()
 
     nonce = str(uuid.uuid4())
     user_nonce = UserNonce(user=user, service=service, nonce=nonce, continue_url=continue_url, issuer_id=issuer_id,
@@ -131,11 +203,15 @@ def proxy_authz_eb():
             "message": UserCode.SERVICE_UNKNOWN.name
         }
     elif not user:
+        new_user = User(uid=collab_person_id, collab_person_id=collab_person_id, external_id=str(uuid.uuid4()),
+                        eduperson_principal_name=eppn, schac_home_organisation=schac_home_organisation,
+                        created_by="system", updated_by="system")
         free_rider = service.non_member_users_access_allowed
-        if free_rider:
-            user = User(uid=collab_person_id, collab_person_id=collab_person_id, external_id=str(uuid.uuid4()),
-                        eduperson_principal_name=eppn, created_by="system", updated_by="system")
-            user = db.session.merge(user)
+        # Users of the organisation of the service do not need a membership, so we provision them like free riders
+        if free_rider or service.access_allowed_by_crm_organisation(new_user):
+            add_user_claims(_new_user_claims(upstream_saml_attributes, emails, schac_home_organisation),
+                            collab_person_id, new_user, prevent_overwriting_uid=True)
+            user = db.session.merge(new_user)
             user_nonce.user = user
             user_nonce.error_status = UserCode.NEW_FREE_RIDE_USER.value
             results = {
@@ -150,48 +226,20 @@ def proxy_authz_eb():
                 "nonce": nonce,
                 "message": UserCode.USER_UNKNOWN.name
             }
-    # if none of CO's are not active, then this is the same as none of the CO's are not connected to the Service
-    elif not has_user_access_to_service(service, user):
-        logger.debug(f"Returning unauthorized for user {user.uid} and service_entity_id {service_entity_id} "
-                     "because the service is not connected to any active CO's")
-        user_nonce.error_status = UserCode.SERVICE_NOT_CONNECTED.value
-        results = {
-            "msg": "interrupt",
-            "nonce": nonce,
-            "message": UserCode.SERVICE_NOT_CONNECTED.name
-        }
-    elif not has_agreed_with(user, service):
-        logger.debug(f"Returning interrupt for user {user.uid} and service_entity_id {service_entity_id} to accept "
-                     f"Service AUP")
-        user_nonce.error_status = UserCode.SERVICE_AUP_NOT_AGREED.value
-        results = {
-            "msg": "interrupt",
-            "nonce": nonce,
-            "message": UserCode.SERVICE_AUP_NOT_AGREED.name
-        }
-    # if IdP-base MFA is set, we assume everything is handled by the IdP, and we skip all checks here
-    # also skip if user has already recently performed MFA
-    elif user_requires_sram_mfa(user, issuer_id):
-        logger.debug(f"Returning interrupt for user {user.uid} from issuer {issuer_id} to perform 2fa")
-        user_nonce.error_status = UserCode.SECOND_FA_REQUIRED.value
-        results = {
-            "msg": "interrupt",
-            "nonce": nonce,
-            "message": UserCode.SECOND_FA_REQUIRED.name
-        }
-    elif not user.has_agreed_with_aup():
-        logger.debug(f"Returning interrupt for user {user.uid} and service_entity_id {service_entity_id} to accept"
-                     f"SRAM general AUP")
-        user_nonce.error_status = UserCode.AUP_NOT_AGREED.value
-        results = {
-            "msg": "interrupt",
-            "nonce": nonce,
-            "message": UserCode.AUP_NOT_AGREED.name
-        }
     else:
-        attributes = user_attributes(service, user)
-        logger.debug(f"Returning attributes {jsonify(attributes).json}")
-        return attributes, 200
+        user_code = _authorization_error(service, user, issuer_id)
+        if user_code is None:
+            attributes = user_attributes(service, user)
+            logger.debug(f"Returning attributes {jsonify(attributes).json}")
+            return attributes, 200
+        logger.debug(f"Returning interrupt {user_code.name} for user {user.uid}, "
+                     f"service_entity_id {service_entity_id} and issuer {issuer_id}")
+        user_nonce.error_status = user_code.value
+        results = {
+            "msg": "interrupt",
+            "nonce": nonce,
+            "message": user_code.name
+        }
 
     # Once we got here, we need to store the UserNonce
     user_nonce = db.session.merge(user_nonce)
@@ -220,18 +268,19 @@ def proxy_attributes_eb():
     logger.debug(f"attributes_eb called with {json_dict}")
 
     nonce = json_dict["nonce"]
-    user_nonce = UserNonce.query.filter(UserNonce.nonce == nonce).first()
-    if user_nonce is None:
-        raise NotFound(f"No user_nonce found for nonce {nonce}")
+    user_nonce = _valid_user_nonce(nonce)
 
     logger.debug(f"attributes_eb user_nonce {jsonify(user_nonce).json}")
 
     service = user_nonce.service
     user = user_nonce.user
     issuer_id = user_nonce.issuer_id
-    # Check AUP_NOT_AGREED, SERVICE_AUP_NOT_AGREED and SECOND_FA_REQUIRED to ensure User has not bypassed those
-    if not user.has_agreed_with_aup() or not has_agreed_with(user, service) or user_requires_sram_mfa(user, issuer_id):
+    if not user or not service or UserCode.dead_end(user_nonce.error_status):
+        raise Forbidden(f"Nonce {nonce} with error_status {user_nonce.error_status} is not allowed for attributes")
+    # Repeat all checks, to ensure the user has not bypassed the interrupt or lost access in the meantime
+    if _authorization_error(service, user, issuer_id):
         raise Forbidden(f"User {user.uid} is not allowed for attributes. "
+                        f"has_user_access_to_service: {has_user_access_to_service(service, user)}, "
                         f"has_agreed_with_aup: {user.has_agreed_with_aup()}, "
                         f"has_agreed_with(user, {service.name}): {has_agreed_with(user, service)}, "
                         f"user_requires_sram_mfa(user, {issuer_id}): {user_requires_sram_mfa(user, issuer_id)}")
@@ -252,9 +301,7 @@ def interrupt():
     logger = logging.getLogger("user_login_eb")
     logger.debug(f"interrupt called with {nonce}")
 
-    user_nonce = UserNonce.query.filter(UserNonce.nonce == nonce).first()
-    if user_nonce is None:
-        raise NotFound(f"No user_nonce found for nonce {nonce}")
+    user_nonce = _valid_user_nonce(nonce)
 
     user = user_nonce.user
     if user:

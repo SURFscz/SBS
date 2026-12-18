@@ -11,4 +11,4 @@ class TestUserLogin(AbstractTest):
                 log_user_login(login_type, i != 2, None, "uid", None, "entity_id")
 
         res = self.get("/api/user_logins/summary")
-        self.assertEqual(5, len(res))
+        self.assertEqual(6, len(res))

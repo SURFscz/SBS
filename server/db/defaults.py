@@ -35,6 +35,9 @@ PROXY_AUTHZ_EB = "proxy_authz_eb"
 PAM_WEB_LOGIN = "pam_web_login"
 USER_TOKEN_INTROSPECT = "user_token_introspect"
 
+# How long the nonce of an EB interrupt can be used, see user_login_eb.py
+USER_NONCE_VALIDITY_MINUTES = 60
+
 
 def default_expiry_date(json_dict=None):
     if json_dict is not None and "expiry_date" in json_dict:
