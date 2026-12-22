@@ -1426,7 +1426,8 @@ endpoints = [
     {
         "name": "user_saml_api.proxy_authz",
         "method": "POST",
-        "path": "/api/users/proxy_authz"
+        "path": "/api/users/proxy_authz",
+        "access_role": Roles.APPLICATION_PLATFORM
     },
     {
         "name": "user_token_api.delete_api_key",

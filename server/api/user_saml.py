@@ -5,6 +5,7 @@ from server import tools
 from server.api.base import json_endpoint, send_error_mail
 from server.api.service_aups import has_agreed_with
 from server.auth.mfa import user_requires_sram_mfa
+from server.auth.security import confirm_authorized_api_call
 from server.auth.service_access import has_user_access_to_service, collaboration_memberships_for_service
 from server.auth.user_claims import user_memberships, co_tags
 from server.auth.user_codes import UserCode
@@ -21,6 +22,9 @@ user_saml_api = Blueprint("user_saml_api", __name__, url_prefix="/api/users")
 @user_saml_api.route("/proxy_authz", methods=["POST"], strict_slashes=False)
 @json_endpoint
 def proxy_authz_edu_teams():
+    # Regular user sessions pass the auth_filter, only API users and platform admins (proxy test page) are allowed
+    confirm_authorized_api_call()
+
     json_dict = current_request.get_json()
     logger = ctx_logger("user_api")
     logger.debug(f"proxy_authz called with {json_dict}")

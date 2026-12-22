@@ -274,6 +274,51 @@ class TestUserSaml(AbstractTest):
                   response_status_code=401,
                   with_basic_auth=False)
 
+    def test_proxy_authz_forbidden_for_end_user_session(self):
+        # Everything is in place for Sarah to be authorized, a regular user must not be able to read her attributes
+        self.add_service_aup_to_user("urn:sarah", service_mail_entity_id)
+        self.login_user_2fa("urn:sarah")
+
+        self.login("urn:james")
+        res = self.post("/api/users/proxy_authz",
+                        body={"user_id": "urn:sarah",
+                              "service_id": service_mail_entity_id,
+                              "issuer_id": "nope"},
+                        response_status_code=403,
+                        with_basic_auth=False)
+        self.assertNotIn("attributes", res)
+
+    def test_proxy_authz_end_user_session_does_not_change_victim(self):
+        self.add_totp_to_user("urn:sarah")
+        sarah = self.find_entity_by_name(User, user_sarah_name)
+        sarah.eduperson_principal_name = None
+        self.save_entity(sarah)
+
+        self.login("urn:james")
+        # The issuer is configured in mfa_idp_allowed, which causes the removal of the TOTP secret
+        self.post("/api/users/proxy_authz",
+                  body={"user_id": "urn:sarah",
+                        "service_id": service_mail_entity_id,
+                        "issuer_id": "https://idp.test",
+                        "eduperson_principal_name": "attacker@example.com"},
+                  response_status_code=403,
+                  with_basic_auth=False)
+
+        sarah = self.find_entity_by_name(User, user_sarah_name)
+        self.assertIsNotNone(sarah.second_factor_auth)
+        self.assertIsNone(sarah.eduperson_principal_name)
+
+    def test_proxy_authz_platform_admin_session(self):
+        # The proxy tab in the system page of the GUI uses the session of the platform admin
+        self.login("urn:john")
+        res = self.post("/api/users/proxy_authz",
+                        body={"user_id": "urn:sarah",
+                              "service_id": service_mail_entity_id,
+                              "issuer_id": "nope"},
+                        response_status_code=200,
+                        with_basic_auth=False)
+        self.assertEqual(UserCode.SECOND_FA_REQUIRED.value, res["status"]["error_status"])
+
     def test_proxy_authz_mfa_no_attr(self):
         res = self.post("/api/users/proxy_authz", response_status_code=400,
                         body={"user_id": "urn:sarah",
