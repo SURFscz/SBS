@@ -10,6 +10,10 @@ SERVICE_MEMBERSHIP_ROLES = ["admin", "manager"]
 
 CSRF_TOKEN = "CSRFToken"
 
+# Default for the role checks, to check if the user has the role for at least one object. An empty identifier
+# - e.g. null in a request body - is not the same and never gives access
+ANY = object()
+
 
 def is_admin_user(user):
     admin_users = current_app.app_config.admin_users
@@ -159,45 +163,49 @@ def is_current_user_organisation_admin_or_manager(collaboration_id):
     return is_organisation_admin_or_manager(db.session.get(Collaboration, collaboration_id).organisation_id)
 
 
-def is_collaboration_admin(user_id=None, collaboration_id=None):
+def is_collaboration_admin(user_id=None, collaboration_id=ANY):
+    if not collaboration_id:
+        return False
     user_id = user_id if user_id else current_user_id()
     query = CollaborationMembership.query \
         .options(load_only(CollaborationMembership.id)) \
         .filter(CollaborationMembership.user_id == user_id) \
         .filter(CollaborationMembership.role == "admin")
-    if collaboration_id:
+    if collaboration_id is not ANY:
         query = query.filter(CollaborationMembership.collaboration_id == collaboration_id)
     count = query.count()
     return count > 0
 
 
-def is_organisation_admin(organisation_id=None):
+def is_organisation_admin(organisation_id=ANY):
     return _has_organisation_role(organisation_id, ["admin"])
 
 
-def is_organisation_admin_or_manager(organisation_id=None):
+def is_organisation_admin_or_manager(organisation_id=ANY):
     return _has_organisation_role(organisation_id, ["admin", "manager"])
 
 
 def _has_organisation_role(organisation_id, roles):
+    if not organisation_id:
+        return False
     user_id = current_user_id()
     query = OrganisationMembership.query \
         .options(load_only(OrganisationMembership.user_id)) \
         .filter(OrganisationMembership.user_id == user_id) \
         .filter(OrganisationMembership.role.in_(roles))
-    if organisation_id:
+    if organisation_id is not ANY:
         query = query.filter(OrganisationMembership.organisation_id == int(organisation_id))
     return query.count() > 0
 
 
-def confirm_organisation_admin(organisation_id=None):
+def confirm_organisation_admin(organisation_id=ANY):
     def override_func():
         return is_organisation_admin(organisation_id)
 
     confirm_write_access(override_func=override_func)
 
 
-def confirm_organisation_admin_or_manager(organisation_id):
+def confirm_organisation_admin_or_manager(organisation_id=ANY):
     def override_func():
         return is_organisation_admin_or_manager(organisation_id)
 
@@ -239,36 +247,40 @@ def confirm_collaboration_member(collaboration_id):
     confirm_write_access(override_func=override_func)
 
 
-def is_service_admin(service_id=None):
+def is_service_admin(service_id=ANY):
+    if not service_id:
+        return False
     user_id = current_user_id()
     query = ServiceMembership.query \
         .options(load_only(ServiceMembership.user_id)) \
         .filter(ServiceMembership.user_id == user_id) \
         .filter(ServiceMembership.role == "admin")
-    if service_id:
+    if service_id is not ANY:
         query = query.filter(ServiceMembership.service_id == service_id)
     return query.count() > 0
 
 
-def is_service_admin_or_manager(service_id=None):
+def is_service_admin_or_manager(service_id=ANY):
+    if not service_id:
+        return False
     user_id = current_user_id()
     query = ServiceMembership.query \
         .options(load_only(ServiceMembership.user_id)) \
         .filter(ServiceMembership.user_id == user_id) \
         .filter(ServiceMembership.role.in_(SERVICE_MEMBERSHIP_ROLES))
-    if service_id:
+    if service_id is not ANY:
         query = query.filter(ServiceMembership.service_id == service_id)
     return query.count() > 0
 
 
-def confirm_service_admin(service_id=None):
+def confirm_service_admin(service_id=ANY):
     def override_func():
         return is_service_admin(service_id)
 
     confirm_write_access(override_func=override_func)
 
 
-def confirm_service_manager(service_id=None):
+def confirm_service_manager(service_id=ANY):
     def override_func():
         return is_service_admin_or_manager(service_id)
 

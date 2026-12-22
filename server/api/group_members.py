@@ -24,8 +24,11 @@ def do_add_group_members(data, assert_collaboration_admin, broadcast_change):
         abort(403, description="You do not have permission to access this resource.")
 
     members_ids = data["members_ids"]
-    for members_id in members_ids:
-        group.collaboration_memberships.append(db.session.get(CollaborationMembership, int(members_id)))
+    memberships = [db.session.get(CollaborationMembership, int(members_id)) for members_id in members_ids]
+    if any(not membership or membership.collaboration_id != collaboration_id for membership in memberships):
+        abort(403, description="You do not have permission to access this resource.")
+
+    group.collaboration_memberships.extend(memberships)
 
     db.session.merge(group)
     db.session.commit()

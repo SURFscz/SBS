@@ -5,7 +5,9 @@ from server.auth.security import is_admin_user, is_application_admin, confirm_al
     confirm_write_access, \
     confirm_collaboration_admin, confirm_collaboration_member, confirm_organisation_admin, current_user_name, \
     is_current_user_organisation_admin_or_manager, has_org_manager_unit_access, confirm_api_key_unit_access, \
-    confirm_organisation_api_collaboration, confirm_scope_access
+    confirm_organisation_api_collaboration, confirm_scope_access, is_collaboration_admin, is_organisation_admin, \
+    is_organisation_admin_or_manager, is_service_admin, is_service_admin_or_manager, confirm_service_admin, \
+    confirm_service_manager, confirm_organisation_admin_or_manager
 from server.db.domain import CollaborationMembership, Collaboration, User, OrganisationMembership, Organisation, ApiKey, \
     Unit
 from server.test.abstract_test import AbstractTest
@@ -38,6 +40,38 @@ class TestSecurity(AbstractTest):
             request_context.is_authorized_api_call = False
 
             confirm_collaboration_admin(admin_collaboration_membership.collaboration_id)
+
+    def _assert_empty_identifier(self, uid, role_checks, confirm_checks):
+        user_id = User.query.filter(User.uid == uid).one().id
+        with self.app.app_context():
+            session["user"] = {"uid": uid, "admin": False, "id": user_id}
+            request_context.is_authorized_api_call = False
+            for role_check in role_checks:
+                # Without an identifier the role for any object suffices, an empty identifier is never sufficient
+                self.assertTrue(role_check())
+                for empty in [None, 0, "", False]:
+                    self.assertFalse(role_check(empty))
+            for confirm_check in confirm_checks:
+                for empty in [None, 0, "", False]:
+                    self.assertRaises(Forbidden, confirm_check, empty)
+
+    def test_empty_identifier_collaboration(self):
+        self._assert_empty_identifier(
+            "urn:sarah",
+            [lambda *args: is_collaboration_admin(None, *args)],
+            [lambda empty: confirm_collaboration_admin(empty, org_manager_allowed=False)])
+
+    def test_empty_identifier_organisation(self):
+        self._assert_empty_identifier(
+            "urn:jane",
+            [is_organisation_admin, is_organisation_admin_or_manager],
+            [confirm_organisation_admin, confirm_organisation_admin_or_manager])
+
+    def test_empty_identifier_service(self):
+        self._assert_empty_identifier(
+            "urn:james",
+            [is_service_admin, is_service_admin_or_manager],
+            [confirm_service_admin, confirm_service_manager])
 
     def test_collaboration_member(self):
         member_collaboration_membership = CollaborationMembership.query \

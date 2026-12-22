@@ -69,8 +69,11 @@ def add_audit_trail_data(cls, json_dict):
                 add_audit_trail_data(deserialization_mapping[rel], child)
 
 
-def save(cls, custom_json=None, allow_child_cascades=True, allowed_child_collections=[]):
+def save(cls, custom_json=None, allow_child_cascades=False, allowed_child_collections=[]):
     json_dict = request.get_json() if custom_json is None else custom_json
+    # A primary key would turn the merge into an update of an existing row, for which the user is not authorized
+    for pk in [coll.name for coll in cls.__table__.columns._all_columns if coll.primary_key]:
+        json_dict.pop(pk, None)
 
     add_audit_trail_data(cls, json_dict)
     json_dict = transform_json(cls, json_dict, allow_child_cascades=allow_child_cascades,
@@ -80,7 +83,7 @@ def save(cls, custom_json=None, allow_child_cascades=True, allowed_child_collect
     return _merge(cls, json_dict), 201
 
 
-def update(cls, custom_json=None, allow_child_cascades=True, allowed_child_collections=[]):
+def update(cls, custom_json=None, allow_child_cascades=False, allowed_child_collections=[]):
     json_dict = request.get_json() if custom_json is None else custom_json
     pk = [coll.name for coll in cls.__table__.columns._all_columns if coll.primary_key][0]
     # This will raise a NoResultFound and result in a 404

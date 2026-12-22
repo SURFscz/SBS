@@ -101,6 +101,8 @@ def save_group():
 
     collaboration_id = data["collaboration_id"]
     confirm_collaboration_admin(collaboration_id)
+    # Only set when a group is created for a service_group
+    data.pop("service_group_id", None)
 
     res = create_group(collaboration_id, data)
     update_last_activity_date(collaboration_id)
@@ -120,6 +122,8 @@ def create_group_api():
     confirm_api_key_unit_access(api_key, collaboration)
 
     data["collaboration_id"] = collaboration.id
+    # Only set when a group is created for a service_group
+    data.pop("service_group_id", None)
     # Ensure to skip current_user is CO admin check
     request_context.skip_collaboration_admin_confirmation = True
 
@@ -187,12 +191,14 @@ def _assign_global_urn(collaboration, data):
 def update_group():
     data = current_request.get_json()
 
-    collaboration_id = int(data["collaboration_id"])
-    confirm_collaboration_admin(collaboration_id)
-    collaboration = db.session.get(Collaboration, collaboration_id)
+    # Authorize on the persisted collaboration, not on the collaboration in the request body
+    group = Group.query.filter(Group.id == data["id"]).one()
+    collaboration = group.collaboration
+    confirm_collaboration_admin(collaboration.id)
+    for attr in ["collaboration_id", "identifier", "service_group_id"]:
+        data[attr] = getattr(group, attr)
     _assign_global_urn(collaboration, data)
     cleanse_short_name(data)
-    group = db.session.get(Group, data["id"])
     if group.service_group:
         group.auto_provision_members = data.get("auto_provision_members", False)
         db.session.merge(group)

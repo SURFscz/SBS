@@ -6,6 +6,7 @@ import responses
 from flask import current_app
 from werkzeug.exceptions import BadRequest
 
+from server.auth.mfa import has_valid_mfa
 from server.auth.security import CSRF_TOKEN
 from server.db.db import db
 from server.db.domain import Organisation, Collaboration, User, Aup
@@ -13,7 +14,7 @@ from server.test.abstract_test import AbstractTest
 from server.test.seed import (unihard_name, co_ai_computing_name, user_roger_name, user_john_name, user_james_name,
                               co_research_name, co_ai_computing_uuid, user_sarah_name, service_storage_entity_id,
                               service_demo_sp_entity_id, service_ssh_ufra_entity_id, service_scheduler_entity_id,
-                              service_empty_entity_id)
+                              service_empty_entity_id, unifra_name)
 from server.tools import dt_now, read_file
 
 
@@ -91,8 +92,8 @@ class TestUser(AbstractTest):
         self.assertEqual(1, len(users))
 
     def test_activate_by_organisation_admin(self):
-        organisation_id = Organisation.query.filter(Organisation.name == unihard_name).one().id
-        self.do_test_activate("urn:mary", {"organisation_id": organisation_id})
+        organisation_id = Organisation.query.filter(Organisation.name == unifra_name).one().id
+        self.do_test_activate("urn:jane", {"organisation_id": organisation_id})
 
     def test_activate_by_collaboration_admin(self):
         collaboration_id = Collaboration.query.filter(Collaboration.name == co_research_name).one().id
@@ -100,6 +101,29 @@ class TestUser(AbstractTest):
 
     def test_activate_by_platform_admin(self):
         self.do_test_activate("urn:john", {})
+
+    def test_activate_by_platform_admin_empty_collaboration(self):
+        self.do_test_activate("urn:john", {"collaboration_id": None})
+
+    def _do_test_activate_forbidden(self, login_urn, object_dict):
+        user_id = User.query.filter(User.name == "user_deletion_warning").one().id
+        self.login(login_urn)
+        self.put("/api/users/activate", body={**object_dict, "user_id": user_id}, with_basic_auth=False,
+                 response_status_code=403)
+        self.assertTrue(db.session.get(User, user_id).suspended)
+
+    def test_activate_not_a_member_of_organisation(self):
+        organisation_id = Organisation.query.filter(Organisation.name == unihard_name).one().id
+        self._do_test_activate_forbidden("urn:mary", {"organisation_id": organisation_id})
+
+    def test_activate_not_a_member_of_collaboration(self):
+        collaboration_id = Collaboration.query.filter(Collaboration.name == co_ai_computing_name).one().id
+        self._do_test_activate_forbidden("urn:admin", {"collaboration_id": collaboration_id})
+
+    def test_activate_empty_identifiers(self):
+        # Sarah is collaboration admin and Jane is organisation admin, but not for an unspecified object
+        self._do_test_activate_forbidden("urn:sarah", {"collaboration_id": None})
+        self._do_test_activate_forbidden("urn:jane", {"organisation_id": None})
 
     def do_test_activate(self, login_urn, object_dict):
         user = User.query.filter(User.name == "user_deletion_warning").one()
@@ -113,6 +137,8 @@ class TestUser(AbstractTest):
         retention = current_app.app_config.retention
         retention_date = dt_now() - datetime.timedelta(days=retention.allowed_inactive_period_days + 1)
         self.assertTrue(user.last_login_date > retention_date)
+        # Activation by an admin is not a login of the user
+        self.assertFalse(has_valid_mfa(user))
 
     def test_search(self):
         self.login("urn:john")

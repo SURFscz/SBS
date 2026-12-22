@@ -32,6 +32,8 @@ from server.scim.events import broadcast_organisation_deleted
 
 organisation_api = Blueprint("organisation_api", __name__, url_prefix="/api/organisations")
 
+UPDATE_CHILD_COLLECTIONS = ["schac_home_organisations", "units", "tags"]
+
 
 def _validate_default_tag_request(tags):
     invalid_labels = invalid_tag_labels([tag.get("tag_value") for tag in tags if tag.get("is_default")])
@@ -40,6 +42,17 @@ def _validate_default_tag_request(tags):
         raise APIBadRequest(
             f"Invalid organisation default labels: {invalid_labels_str}. {tag_label_rule_description}"
         )
+
+
+def _confirm_owned_children(organisation, json_dict):
+    # The children are merged, an identifier of another organisation would move that child to this organisation
+    for collection in UPDATE_CHILD_COLLECTIONS:
+        owned_identifiers = [child.id for child in getattr(organisation, collection)]
+        for child in json_dict.get(collection) or []:
+            if child.get("id") and child["id"] not in owned_identifiers:
+                raise APIBadRequest(f"Invalid id {child['id']} in {collection} for organisation {organisation.name}")
+            child["organisation_id"] = organisation.id
+            _confirm_owned_children(organisation, child)
 
 
 @organisation_api.route("/name_exists", strict_slashes=False)
@@ -580,10 +593,12 @@ def update_organisation():
         non_default = jsonify([t for t in organisation.tags if not t.is_default and t.id not in replaced_tags]).json
         data["tags"] += non_default
 
+    _confirm_owned_children(organisation, data)
+
     emit_socket(f"organisation_{organisation.id}", include_current_user_id=True)
 
     organisation, status = update(Organisation, custom_json=data, allow_child_cascades=False,
-                                  allowed_child_collections=["schac_home_organisations", "units", "tags"])
+                                  allowed_child_collections=UPDATE_CHILD_COLLECTIONS)
     return organisation, status
 
 

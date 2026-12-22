@@ -16,6 +16,13 @@ from server.tools import dt_now
 user_token_api = Blueprint("user_token_api", __name__, url_prefix="/api/user_tokens")
 
 
+def _find_own_user_token(user_token_id):
+    user_token = UserToken.query.filter(UserToken.id == user_token_id).one()
+    if current_user_id() != user_token.user_id:
+        raise Forbidden("Can not update user_token from someone else")
+    return user_token
+
+
 def _sanitize_and_verify(data, hash_token=True):
     if data["user_id"] != current_user_id():
         raise Forbidden("Can not create user_token for someone else")
@@ -76,7 +83,7 @@ def save_token():
 @json_endpoint
 def update_token():
     data = _sanitize_and_verify(current_request.get_json(), hash_token=False)
-    user_token = db.session.get(UserToken, data["id"])
+    user_token = _find_own_user_token(data["id"])
     service_id = data["service_id"]
     user_token.service = db.session.get(Service, service_id)
     user_token.name = data.get("name")
@@ -92,7 +99,7 @@ def update_token():
 @json_endpoint
 def renew_lease():
     data = _sanitize_and_verify(current_request.get_json(), hash_token=False)
-    user_token = db.session.get(UserToken, data["id"])
+    user_token = _find_own_user_token(data["id"])
     user_token.created_at = dt_now()
     db.session.merge(user_token)
     return {}, 201

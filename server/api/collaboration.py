@@ -924,6 +924,7 @@ def update_collaboration():
         _validate_tag_request(data["tags"], "collaboration labels")
         _reconcile_tags(collaboration, data["tags"], is_update=True)
 
+    data["identifier"] = collaboration.identifier
     # For updating references like services, groups, memberships there are more fine-grained API methods
     res = update(Collaboration, custom_json=data, allow_child_cascades=False, allowed_child_collections=["units"])
 

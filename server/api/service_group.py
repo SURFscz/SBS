@@ -102,8 +102,10 @@ def save_service_group():
 @json_endpoint
 def update_service_group():
     data = current_request.get_json()
-    service_id = data.get('service_id')
+    # Authorize on the persisted service, not on the service in the request body
+    service_id = ServiceGroup.query.filter(ServiceGroup.id == data["id"]).one().service_id
     confirm_service_admin(service_id)
+    data["service_id"] = service_id
 
     cleanse_short_name(data)
 

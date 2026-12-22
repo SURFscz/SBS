@@ -1,3 +1,4 @@
+import datetime
 import itertools
 import json
 import os
@@ -537,15 +538,32 @@ def reset_totp_requested():
 @json_endpoint
 def activate():
     body = current_request.get_json()
-    if "collaboration_id" in body:
-        confirm_collaboration_admin(body["collaboration_id"], org_manager_allowed=False)
-    elif "organisation_id" in body:
-        confirm_organisation_admin(body["organisation_id"])
+    user = User.query.filter(User.id == int(body["user_id"])).one()
+    # The GUI sends an empty collaboration_id for platform admins, this must not be interpreted as any collaboration
+    if body.get("collaboration_id"):
+        collaboration_id = int(body["collaboration_id"])
+        confirm_collaboration_admin(collaboration_id, org_manager_allowed=False)
+        is_member = collaboration_id in [cm.collaboration_id for cm in user.collaboration_memberships]
+    elif body.get("organisation_id"):
+        organisation_id = int(body["organisation_id"])
+        confirm_organisation_admin(organisation_id)
+        is_member = organisation_id in [om.organisation_id for om in user.organisation_memberships] + \
+            [cm.collaboration.organisation_id for cm in user.collaboration_memberships]
     else:
         confirm_write_access()
+        is_member = True
+    if not is_member:
+        raise Forbidden(f"User {user.id} is not a member of the collaboration or organisation")
 
-    user = db.session.get(User, int(body["user_id"]))
-    user.successful_login()
+    # The last_login_date prevents a new suspension, but it must not be valid as MFA login, see has_valid_mfa
+    # Use an extra minute, as the database rounds to seconds
+    now = dt_now()
+    login_date = now - datetime.timedelta(minutes=int(current_app.app_config.mfa_sso_time_in_minutes) + 1)
+    if not user.last_login_date or user.last_login_date < login_date:
+        user.last_login_date = login_date
+    user.last_accessed_date = now
+    user.suspended = False
+    user.suspend_notifications = []
     db.session.merge(user)
     return {}, 201
 
@@ -611,7 +629,7 @@ def other():
 @user_api.route("/find_by_id", strict_slashes=False)
 @json_endpoint
 def find_by_id():
-    confirm_organisation_admin_or_manager(organisation_id=None)
+    confirm_organisation_admin_or_manager()
     user = _user_query() \
         .options(selectinload(User.service_aups)
                  .joinedload(ServiceAup.service, innerjoin=True)) \

@@ -4,7 +4,7 @@ import uuid
 from flask import Blueprint, request as current_request, current_app
 from munch import munchify
 from sqlalchemy.orm import contains_eager
-from werkzeug.exceptions import BadRequest
+from werkzeug.exceptions import BadRequest, Forbidden
 
 from server.api.base import json_endpoint, emit_socket
 from server.api.collaboration import assign_global_urn_to_collaboration, do_save_collaboration
@@ -67,11 +67,18 @@ def collaboration_request_by_id(collaboration_request_id):
 def request_collaboration():
     data = current_request.get_json()
     user = db.session.get(User, current_user_id())
-    organisations = SchacHomeOrganisation.organisations_by_user_schac_home(user)
-    if not organisations:
+    schac_home_organisations = SchacHomeOrganisation.organisations_by_user_schac_home(user)
+    if not schac_home_organisations:
         raise BadRequest(f"There is no organisation with a schac_home_organisation that equals the "
                          f"schac_home_organisation {user.schac_home_organisation} of User {user.email}")
-    organisation = organisations[0]
+    # The organisation is chosen by the user, but only from the organisations the user belongs to
+    member_organisations = [m.organisation for m in user.organisation_memberships]
+    organisation_id = int(data["organisation_id"])
+    organisation = next((org for org in schac_home_organisations + member_organisations if org.id == organisation_id),
+                        None)
+    if not organisation:
+        raise Forbidden(f"User {user.uid} is not allowed to request a collaboration in organisation {organisation_id}")
+    data["organisation_id"] = organisation.id
     data["requester_id"] = user.id
 
     cleanse_short_name(data)
@@ -92,7 +99,7 @@ def request_collaboration():
 
     emit_socket(f"organisation_{organisation.id}", include_current_user_id=True)
 
-    if auto_create or auto_aff:
+    if organisation in schac_home_organisations and (auto_create or auto_aff):
         collaboration = do_save_collaboration(data, organisation, user, current_user_admin=True)[0]
         context = {"salutation": f"Dear {organisation.name} organisation admin",
                    "base_url": current_app.app_config.base_url,
@@ -155,6 +162,8 @@ def approve_request(collaboration_request_id):
     data = {"identifier": str(uuid.uuid4())}
     for attr in attributes:
         data[attr] = client_data.get(attr, None)
+    # The authorization is based on the organisation of the request
+    data["organisation_id"] = organisation_id
     # only not None attribute
     data["units"] = client_data.get("units", [])
     # bugfix for logo url instead of raw data in the POST from the client - only happens when the logo is unchanged

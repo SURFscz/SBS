@@ -55,7 +55,9 @@ def orphan_tags():
 @json_endpoint
 def usages(organisation_id, tag_id):
     confirm_organisation_admin_or_manager(organisation_id)
-    tag = db.session.get(Tag, tag_id)
+    tag = Tag.query.filter(Tag.id == tag_id).one()
+    if tag.organisation_id != int(organisation_id):
+        raise Forbidden()
     return {
         "collaborations": [co.name for co in tag.collaborations],
     }, 200

@@ -218,6 +218,9 @@ def check_pin():
 
     try:
         pam_sso_session = _get_pam_sso_session(session_id)
+        if pam_sso_session.service_id != service.id:
+            logger.warning(f"PamSSOSession {session_id} does not belong to service {service.name}")
+            raise NotFound(f"No PamSSOSession with session_id {session_id} found for service {service.name}")
     except NotFound:
         return {"result": "TIMEOUT", "info": "Pam session not found or expired"}, 201
 

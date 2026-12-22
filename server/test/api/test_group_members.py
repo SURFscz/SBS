@@ -1,6 +1,8 @@
+from server.db.db import db
 from server.db.domain import Group, Collaboration, User, CollaborationMembership
 from server.test.abstract_test import AbstractTest
-from server.test.seed import group_ai_researchers, co_ai_computing_name, user_boss_name, co_research_name, user_john_name
+from server.test.seed import group_ai_researchers, co_ai_computing_name, user_boss_name, co_research_name, \
+    user_john_name
 
 
 class TestGroupMembers(AbstractTest):
@@ -41,6 +43,25 @@ class TestGroupMembers(AbstractTest):
             "collaboration_id": collaboration.id,
             "members_ids": [member.id]
         }, with_basic_auth=False, response_status_code=403)
+
+    def test_add_group_members_other_collaboration(self):
+        collaboration = self.find_entity_by_name(Collaboration, co_research_name)
+        group = [group for group in collaboration.groups if not group.service_group_id][0]
+        group_id = group.id
+        members_ids = [m.id for m in group.collaboration_memberships]
+        # The Boss is not a member of the Research CO
+        the_boss = self.find_entity_by_name(User, user_boss_name)
+        member = CollaborationMembership.query.filter(CollaborationMembership.user_id == the_boss.id).one()
+
+        self.login("urn:sarah")
+        self.put("/api/group_members", body={
+            "group_id": group_id,
+            "collaboration_id": collaboration.id,
+            "members_ids": [member.id]
+        }, with_basic_auth=False, response_status_code=403)
+
+        group = db.session.get(Group, group_id)
+        self.assertEqual(members_ids, [m.id for m in group.collaboration_memberships])
 
     def test_add_group_members_validation_error(self):
         self.login("urn:admin")

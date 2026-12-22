@@ -2,10 +2,11 @@ from flask import Blueprint, request as current_request, session
 from werkzeug.exceptions import Forbidden
 
 from server.api.base import json_endpoint
+from server.api.unit import validate_units
 from server.auth.secrets import generate_token, hash_secret_key
 from server.auth.security import confirm_organisation_admin
 from server.db.db import db
-from server.db.domain import ApiKey
+from server.db.domain import ApiKey, Organisation
 from server.db.models import save, delete
 
 api_key_api = Blueprint("api_key_api", __name__, url_prefix="/api/api_keys")
@@ -27,6 +28,7 @@ def save_api_key():
     hashed_secret = session.get("hashed_secret")
     if not hashed_secret or hashed_secret != data["hashed_secret"]:
         raise Forbidden("Tampering with generated api secret is not allowed")
+    validate_units(data, db.session.get(Organisation, data["organisation_id"]))
     data = hash_secret_key(data)
     # Prevent replay
     session.pop("hashed_secret", None)

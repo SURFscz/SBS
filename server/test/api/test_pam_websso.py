@@ -179,6 +179,22 @@ class TestPamWebSSO(AbstractTest):
         self.assertEqual(1, len(collaborations))
         self.assertIsNotNone(collaborations[0].last_activity_date)
 
+    def test_check_pin_other_service(self):
+        # The seeded session belongs to the storage service, move it to another service
+        other_service = Service.query.filter(Service.name != service_storage_name).first()
+        pam_sso_session = PamSSOSession.query.filter(PamSSOSession.session_id == pam_session_id).one()
+        pam_sso_session.service_id = other_service.id
+        self.save_entity(pam_sso_session)
+
+        res = self.post("/pam-weblogin/check-pin",
+                        body={"session_id": pam_session_id,
+                              "pin": "1234"},
+                        with_basic_auth=False,
+                        headers={"Authorization": f"bearer {service_storage_token}"})
+        self.assertEqual("TIMEOUT", res["result"])
+        self.assertNotIn("username", res)
+        self.assertEqual(1, PamSSOSession.query.filter(PamSSOSession.session_id == pam_session_id).count())
+
     def test_check_pin_wrong_pin(self):
         self.login("urn:peter")
         res = self.post("/pam-weblogin/check-pin",
