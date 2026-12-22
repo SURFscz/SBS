@@ -2,6 +2,7 @@ import React from "react";
 import "./MissingAttributes.scss";
 import I18n from "../../locale/I18n";
 import DOMPurify from "dompurify";
+import {escapeHtml} from "../../utils/Utils";
 import noAccess from "../../undraw/undraw_access_denied_re_awnf.svg";
 
 export default function MissingAttributes() {
@@ -26,10 +27,10 @@ export default function MissingAttributes() {
                     <div className="ticket">
                         <p dangerouslySetInnerHTML={{
                             __html: DOMPurify.sanitize(I18n.t("sfo.ticket", {
-                                subject: I18n.t("sfo.subject", {name: entityId}),
-                                entityId: entityId,
-                                issuerId: issuerId,
-                                userId: userId,
+                                subject: I18n.t("sfo.subject", {name: escapeHtml(entityId)}),
+                                entityId: escapeHtml(entityId),
+                                issuerId: escapeHtml(issuerId),
+                                userId: escapeHtml(userId),
                                 timestamp: timeStamp
                             }))
                         }}/>

@@ -31,9 +31,9 @@ export default function ServerError() {
             <div className="content">
                 {<p dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(error)}}/>}
                 {!isEmpty(code) &&
-                    <p className={"status"} dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(code)}}/>}
+                    <p className={"status"}>{code}</p>}
                 {!isEmpty(message) &&
-                    <p className={"status"} dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(message)}}/>}
+                    <p className={"status"}>{message}</p>}
                 <Warning/>
             </div>
         </div>

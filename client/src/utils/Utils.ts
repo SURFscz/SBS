@@ -27,6 +27,13 @@ export function stopEvent(e?: StoppableEvent | null): boolean {
  * The predicate only claims null/undefined - empty strings, arrays and objects also return true, but
  * narrowing those away is not possible. This makes `!isEmpty(x)` enough to treat x as defined.
  */
+const htmlEntities: Record<string, string> = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"};
+
+//I18n interpolation does not escape, so use this for untrusted values that end up in dangerouslySetInnerHTML
+export function escapeHtml<T>(value: T): T | string {
+    return typeof value === "string" ? value.replace(/[&<>"']/g, c => htmlEntities[c]) : value;
+}
+
 export function isEmpty<T>(obj: T): obj is Extract<T, null | undefined> {
     if (obj === undefined || obj === null) {
         return true;

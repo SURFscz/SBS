@@ -6,7 +6,7 @@ import HappyIcon from "../../icons/landing/happy.svg?react";
 import ErrorInfoIcon from "../../icons/service-denied-3.svg?react";
 import I18n from "../../locale/I18n";
 import DOMPurify from "dompurify";
-import {capitalize, isEmpty} from "../../utils/Utils";
+import {capitalize, escapeHtml, isEmpty} from "../../utils/Utils";
 import {serviceInfo} from "../../api";
 import Button from "../../components/button/Button";
 import SpinnerField from "../../components/redesign/spinner-field/SpinnerField";
@@ -51,14 +51,14 @@ export default function ServiceDenied(props) {
                     <h4>{I18n.t("serviceDenied.invitationsTitle")}</h4>
                     <p dangerouslySetInnerHTML={{
                         __html: DOMPurify.sanitize(I18n.t("serviceDenied.invitationsSubTitle", {
-                            serviceName: serviceName
+                            serviceName: escapeHtml(serviceName)
                         }))
                     }}/>
                     <ul>
                         <li dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(I18n.t("serviceDenied.invitationsBullets.invited"))}}/>
                         <li dangerouslySetInnerHTML={{
                             __html: DOMPurify.sanitize(I18n.t("serviceDenied.invitationsBullets.login", {
-                                schacHome: schacHomeOrganisation
+                                schacHome: escapeHtml(schacHomeOrganisation)
                             }))
                         }}/>
                     </ul>
@@ -75,14 +75,14 @@ export default function ServiceDenied(props) {
         } else {
             const href =
                 I18n.t("serviceDenied.contactEmail", {
-                    supportEmail: supportEmail,
-                    serviceName: serviceName,
-                    userName: userName,
-                    userEmail: userEmail,
-                    schacHome: schacHomeOrganisation
+                    supportEmail: escapeHtml(supportEmail),
+                    serviceName: escapeHtml(serviceName),
+                    userName: escapeHtml(userName),
+                    userEmail: escapeHtml(userEmail),
+                    schacHome: escapeHtml(schacHomeOrganisation)
                 });
-            const hrefLink = /href='(.*)'/.exec(href)[1];
-            link.href = hrefLink
+            //Parse instead of regex, so the escaped values are decoded again
+            link.href = new DOMParser().parseFromString(href, "text/html").querySelector("a").getAttribute("href");
         }
         link.click();
     };
@@ -98,23 +98,23 @@ export default function ServiceDenied(props) {
                     <ul>
                         <li dangerouslySetInnerHTML={{
                             __html: DOMPurify.sanitize(I18n.t("serviceDenied.gainingAccessBullets.pointed", {
-                                serviceName: serviceName
+                                serviceName: escapeHtml(serviceName)
                             }))
                         }}/>
                         {mayCreateOrRequest && <li dangerouslySetInnerHTML={{
                             __html: DOMPurify.sanitize(I18n.t("serviceDenied.gainingAccessBullets.request", {
                                 action: I18n.t(`serviceDenied.${mayCreate ? "create" : "request"}`),
-                                schacHome: schacHomeOrganisation
+                                schacHome: escapeHtml(schacHomeOrganisation)
                             }))
                         }}/>}
                         {!isEmpty(supportEmail) && <li dangerouslySetInnerHTML={{
                             __html: DOMPurify.sanitize(I18n.t("serviceDenied.gainingAccessBullets.contact", {
                                 contact: I18n.t(`serviceDenied.${supportEmail.startsWith("http") ? "contactUrl" : "contactEmail"}`, {
-                                    supportEmail: supportEmail,
-                                    serviceName: serviceName,
-                                    userName: userName,
-                                    userEmail: userEmail,
-                                    schacHome: schacHomeOrganisation
+                                    supportEmail: escapeHtml(supportEmail),
+                                    serviceName: escapeHtml(serviceName),
+                                    userName: escapeHtml(userName),
+                                    userEmail: escapeHtml(userEmail),
+                                    schacHome: escapeHtml(schacHomeOrganisation)
                                 })
                             }))
                         }}/>}
@@ -144,15 +144,15 @@ export default function ServiceDenied(props) {
                     <p className={"status"}
                        dangerouslySetInnerHTML={{
                            __html: DOMPurify.sanitize(I18n.t("serviceDenied.supportBullets.solutions", {
-                               subject: I18n.t("sfo.subject", {name: serviceName}),
-                               entityId: entityId,
-                               issuerId: issuerId,
-                               userId: userId,
+                               subject: I18n.t("sfo.subject", {name: escapeHtml(serviceName)}),
+                               entityId: escapeHtml(entityId),
+                               issuerId: escapeHtml(issuerId),
+                               userId: escapeHtml(userId),
                                timestamp: timestamp
                            }))
                        }}/>
-                    {status && <p className={"status"}
-                                  dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(I18n.t(`sfo.info${status}`, {name: serviceName}))}}/>}
+                    {/^\d+$/.test(status) && <p className={"status"}
+                                  dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(I18n.t(`sfo.info${status}`, {name: escapeHtml(serviceName)}))}}/>}
                     <p className="status">{I18n.t("serviceDenied.supportSubTitle")}</p>
 
                     <div className="session-info">
@@ -182,7 +182,7 @@ export default function ServiceDenied(props) {
         <div className="mod-service-denied">
             <div className="content-container">
                 <div className="content">
-                    <h1 dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(I18n.t("sfo.title", {name: serviceName}))}}/>
+                    <h1 dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(I18n.t("sfo.title", {name: escapeHtml(serviceName)}))}}/>
                     <NoAccessIcon/>
                 </div>
             </div>
