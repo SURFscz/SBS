@@ -1,4 +1,4 @@
--- Dump of empty SBS database, alembic revision a4e7c2b91d36 (head)
+-- Dump of empty SBS database, alembic revision b8d2f6a01c47 (head)
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
@@ -21,7 +21,7 @@ CREATE TABLE `alembic_version` (
 
 LOCK TABLES `alembic_version` WRITE;
 /*!40000 ALTER TABLE `alembic_version` DISABLE KEYS */;
-INSERT INTO `alembic_version` VALUES ('a4e7c2b91d36');
+INSERT INTO `alembic_version` VALUES ('b8d2f6a01c47');
 /*!40000 ALTER TABLE `alembic_version` ENABLE KEYS */;
 UNLOCK TABLES;
 DROP TABLE IF EXISTS `api_key_units`;
@@ -636,6 +636,7 @@ CREATE TABLE `pam_sso_sessions` (
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `pin` char(4) DEFAULT NULL,
   `pin_shown` tinyint(1) DEFAULT '0',
+  `pin_attempts` int(11) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   KEY `user_id` (`user_id`),
   KEY `service_id` (`service_id`),
