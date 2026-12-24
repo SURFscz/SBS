@@ -1,6 +1,6 @@
 import base64
 import io
-import random
+import secrets
 import string
 import uuid
 from datetime import timedelta
@@ -22,6 +22,16 @@ from server.logger.context_logger import ctx_logger
 from server.tools import dt_now
 
 pam_websso_api = Blueprint("pam_weblogin_api", __name__, url_prefix="/pam-weblogin")
+
+MAX_PIN_ATTEMPTS = 5
+
+
+def _claim_pin_attempt(pam_sso_session: PamSSOSession) -> bool:
+    # Single atomic UPDATE, otherwise parallel guesses all read the same counter and bypass the limit
+    claimed = PamSSOSession.query \
+        .filter(PamSSOSession.id == pam_sso_session.id, PamSSOSession.pin_attempts < MAX_PIN_ATTEMPTS) \
+        .update({PamSSOSession.pin_attempts: PamSSOSession.pin_attempts + 1}, synchronize_session=False)
+    return claimed == 1
 
 
 def _get_pam_sso_session(session_id) -> PamSSOSession:
@@ -166,7 +176,7 @@ def start():
 
     pam_sso_session = PamSSOSession(session_id=str(uuid.uuid4()), attribute=attribute,
                                     user_id=user.id if user else None, service_id=service.id,
-                                    pin="".join(random.sample(string.digits, k=4)))
+                                    pin="".join(secrets.choice(string.digits) for _ in range(4)))
     db.session.add(pam_sso_session)
 
     logger.debug(f"PamWebSSO user {user.uid if user else None} new session")
@@ -227,6 +237,17 @@ def check_pin():
     user = pam_sso_session.user
     if not user:
         return {"result": "FAIL", "info": "No user is authenticated"}, 201
+
+    # The PIN is only shown to the authenticated user, before that nobody can know it and every PIN is a guess
+    if not pam_sso_session.pin_shown:
+        logger.warning(f"PamWebSSO check-pin for service {service.name} for user {user.uid} before PIN was shown")
+        return {"result": "FAIL", "info": "Open the link and log in to get a verification code"}, 201
+
+    if not _claim_pin_attempt(pam_sso_session):
+        logger.warning(f"PamWebSSO check-pin for service {service.name} for user {user.uid}: too many attempts")
+        # TIMEOUT makes the PAM client stop asking. The session is not deleted, as success_by_session_id
+        # reports a deleted session as a successful login
+        return {"result": "TIMEOUT", "info": "Too many incorrect verification codes, please log in again"}, 201
 
     validation = _validate_pam_sso_session(pam_sso_session, pin, True, False)
     success = validation["result"] == "SUCCESS"

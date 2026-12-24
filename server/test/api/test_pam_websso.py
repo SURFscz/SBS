@@ -2,6 +2,7 @@ from datetime import timedelta
 
 import requests
 
+from server.api.pam_websso import MAX_PIN_ATTEMPTS, _claim_pin_attempt
 from server.db.db import db
 from server.db.domain import PamSSOSession, User, Service, Group, CollaborationMembership
 from server.test.abstract_test import AbstractTest
@@ -146,8 +147,70 @@ class TestPamWebSSO(AbstractTest):
                         headers={"Authorization": f"bearer {service_storage_token}"})
         self.assertEqual("FAIL", res["result"])
 
+    def _start(self, body=None):
+        return self.post("/pam-weblogin/start",
+                         body=body or {"user_id": "urn:peter", "attribute": "uid"},
+                         with_basic_auth=False,
+                         headers={"Authorization": f"bearer {service_storage_token}"})
+
+    def _check_pin(self, session_id, pin):
+        return self.post("/pam-weblogin/check-pin",
+                         body={"session_id": session_id, "pin": pin},
+                         with_basic_auth=False,
+                         headers={"Authorization": f"bearer {service_storage_token}"})
+
+    def test_start_pin_format(self):
+        session_id = self._start()["session_id"]
+        pam_sso_session = PamSSOSession.query.filter(PamSSOSession.session_id == session_id).one()
+        self.assertRegex(pam_sso_session.pin, "^[0-9]{4}$")
+
+    def test_check_pin_not_shown(self):
+        # Without the victim opening the link, even the correct PIN is useless
+        res = self._check_pin(pam_session_id, "1234")
+        self.assertEqual("FAIL", res["result"])
+        self.assertNotIn("username", res)
+
+        # These guesses do not count, the user can still finish the login
+        for _ in range(MAX_PIN_ATTEMPTS):
+            self.assertEqual("FAIL", self._check_pin(pam_session_id, "nope")["result"])
+        self.login("urn:peter")
+        pin = self.get(f"/pam-weblogin/storage/{pam_session_id}", with_basic_auth=False)["pin"]
+        self.assertEqual("SUCCESS", self._check_pin(pam_session_id, pin)["result"])
+
+    def test_check_pin_max_attempts(self):
+        self.login("urn:peter")
+        pin = self.get(f"/pam-weblogin/storage/{pam_session_id}", with_basic_auth=False)["pin"]
+        for _ in range(MAX_PIN_ATTEMPTS):
+            self.assertEqual("FAIL", self._check_pin(pam_session_id, "nope")["result"])
+
+        # The correct PIN is no longer accepted
+        res = self._check_pin(pam_session_id, pin)
+        self.assertEqual("TIMEOUT", res["result"])
+        self.assertNotIn("username", res)
+        # The browser polls this endpoint and must not report a successful login
+        self.assertFalse(self.get(f"/pam-weblogin/status/success/{pam_session_id}", with_basic_auth=False))
+
+        # The user is not locked out and can log in with a new session
+        session_id = self._start()["session_id"]
+        pin = self.get(f"/pam-weblogin/storage/{session_id}", with_basic_auth=False)["pin"]
+        self.assertEqual("SUCCESS", self._check_pin(session_id, pin)["result"])
+
+    def test_check_pin_last_attempt(self):
+        self.login("urn:peter")
+        pin = self.get(f"/pam-weblogin/storage/{pam_session_id}", with_basic_auth=False)["pin"]
+        for _ in range(MAX_PIN_ATTEMPTS - 1):
+            self.assertEqual("FAIL", self._check_pin(pam_session_id, "nope")["result"])
+        self.assertEqual("SUCCESS", self._check_pin(pam_session_id, pin)["result"])
+
+    def test_claim_pin_attempt_ignores_stale_counter(self):
+        # A parallel request holds an instance that was loaded before the attempts were used
+        pam_sso_session = PamSSOSession.query.filter(PamSSOSession.session_id == pam_session_id).one()
+        claims = [_claim_pin_attempt(pam_sso_session) for _ in range(MAX_PIN_ATTEMPTS + 1)]
+        self.assertEqual([True] * MAX_PIN_ATTEMPTS + [False], claims)
+
     def test_check_pin_success(self):
         self.login("urn:peter", user_info={"name": "urn:peter"})
+        self.get(f"/pam-weblogin/storage/{pam_session_id}", with_basic_auth=False)
 
         # Peter is a member of ufra_research (linked to storage) but not of its groups by default.
         # Add him to Science only — the response must not include other CO groups.
@@ -197,6 +260,7 @@ class TestPamWebSSO(AbstractTest):
 
     def test_check_pin_wrong_pin(self):
         self.login("urn:peter")
+        self.get(f"/pam-weblogin/storage/{pam_session_id}", with_basic_auth=False)
         res = self.post("/pam-weblogin/check-pin",
                         body={"session_id": pam_session_id,
                               "pin": "nope"},

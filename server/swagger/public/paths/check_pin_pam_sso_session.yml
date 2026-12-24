@@ -33,8 +33,8 @@ parameters:
           format: uuid
           example: "8B0177D8-D7D1-4B86-ADEE-982317DC9188"
         pin:
-          type: integer
-          example: 1234
+          type: string
+          example: "1234"
       required:
         - session_id
         - pin
