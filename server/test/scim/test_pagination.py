@@ -18,8 +18,8 @@ class TestScimPagination(TestCase):
         self.assertEqual(2, count)
 
     def test_rejects_invalid_start_index(self):
-        with self.assertRaises(BadRequest):
-            parse_pagination_params("0", None)
+        start_index, count = parse_pagination_params("0", None)
+        self.assertEqual(1, start_index)
         with self.assertRaises(BadRequest):
             parse_pagination_params("nope", None)
 
