@@ -56,11 +56,12 @@ class TestScim(AbstractTest):
 
     def test_users_pagination_invalid_params(self):
         headers = {"Authorization": f"bearer {service_network_token}"}
-        self.get("/api/scim/v2/Users",
-                 query_data={"startIndex": 0},
-                 headers=headers,
-                 with_basic_auth=False,
-                 response_status_code=400)
+        result = self.get("/api/scim/v2/Users",
+                            query_data={"startIndex": 0},
+                            headers=headers,
+                            with_basic_auth=False,
+                            response_status_code=200)
+        self.assertEqual(result["startIndex"], 1)
         self.get("/api/scim/v2/Users",
                  query_data={"count": "nope"},
                  headers=headers,
