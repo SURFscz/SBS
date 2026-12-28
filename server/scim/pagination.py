@@ -3,11 +3,9 @@ from werkzeug.exceptions import BadRequest
 
 def parse_pagination_params(start_index_param, count_param):
     try:
-        start_index = 1 if start_index_param is None else int(start_index_param)
+        start_index = max(1, int(start_index_param)) if start_index_param is not None else 1
     except (TypeError, ValueError):
         raise BadRequest("startIndex must be an integer")
-    if start_index < 1:
-        raise BadRequest("startIndex must be greater than or equal to 1")
 
     count = None
     if count_param is not None:
